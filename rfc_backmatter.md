@@ -23,6 +23,18 @@
   <refcontent>ISO/IEC 15444-1:2019</refcontent>
 </reference>
 
+<reference anchor="IEEE.754.2019">{V4}
+  <front>{V4}
+    <title>IEEE Standard for Floating-Point Arithmetic</title>{V4}
+    <author>{V4}
+      <organization>IEEE</organization>{V4}
+    </author>{V4}
+    <date year="2019" month="July"/>{V4}
+  </front>{V4}
+  <seriesInfo name="IEEE Std" value="754-2019"/>{V4}
+  <seriesInfo name="DOI" value="10.1109/IEEESTD.2019.8766229"/>{V4}
+</reference>{V4}
+{V4}
 <reference anchor="ISO.14495-1.1999">
   <front>
     <title>Information technology -- Lossless and near-lossless compression of continuous-tone still images: Baseline</title>

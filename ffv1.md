@@ -1300,19 +1300,20 @@ Inferred to be 0 if not present.
 |Other  | reserved for future use                                          |
 Table: The definitions for `intra` values. {#tableIntra}
 
-### `flt`                                                                   {V4}
+### `flt`{V4}
 
-`flt` indicates the samples are floating point numbers instead of integers  {V4}
+`flt` indicates if the Samples are floating point numbers instead of integers.{V4}
 
-Inferred to be 0 if not present.                                            {V4}
+Inferred to be 0 if not present.{V4}
 
 |value  | relationship                                                     |{V4}
 |-------|:-----------------------------------------------------------------|{V4}
 |0      | integer samples                                                  |{V4}
 |1      | floating point samples                                           |{V4}
 |Other  | reserved for future use                                          |{V4}
+Table: The definitions for `flt` values. {#tableFlt}{V4}
 
-Floating point samples use the representation of IEEE754                    {V4}
+Floating point Samples use the binary interchange formats defined in [@!IEEE.754.2019], with `bits_per_raw_sample` as the storage width in bits (e.g., 16 for binary16 and 32 for binary32). The bits of the floating point representation of a Sample are handled as the bits of an unsigned integer Sample of `bits_per_raw_sample` bits.{V4}
 
 ## Configuration Record
 
