@@ -342,8 +342,8 @@ Background: in the first implementations of the FFV1 bitstream, the index for Cb
 
 FFV1 v4 supports remapping Samples, which is especially helpful for floating point values.{V4}
 For each Plane of each Slice, the list of the Sample values that may occur is stored in the bitstream (see (#remap)), and each Sample is coded as its index in this list instead of its value.{V4}
-This allows coding, for example, 32-bit floating point values with fewer bits than their storage size, as long as the count of distinct values in a Plane of a Slice is low enough.{V4}
-It can also be used when some bits are always 0 or 1, in order to transform discontinuous Sample ranges into continuous ones.{V4}
+This allows coding, for example, 32-bit integer or floating point values with fewer bits than their storage size, as long as the count of distinct values in a Plane of a Slice is low enough.{V4}
+It is also useful with integer Samples of fewer bits, for example when some bits are always 0 or 1 or when the Sample values result from a conversion from a lower bit depth, in order to transform discontinuous Sample ranges into continuous ones.{V4}
 
 ## Color Spaces
 
@@ -1724,7 +1724,7 @@ Inferred to be 0 if not present.{V4}
 | Other | reserved for future use                    |{V4}
 Table: The definitions for `remap_mode` values. {#tableRemapMode}{V4}
 
-`remap_mode` **MUST** be 0 if `flt` is 0.{V4}
+`remap_mode` **MUST NOT** be 2 if `flt` is 0.{V4}
 
 `remap_mode` **MUST NOT** be 0 if `bits_per_raw_sample` is 32.{V4}
 
