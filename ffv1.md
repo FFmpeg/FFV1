@@ -326,6 +326,8 @@ Figure: Description of the computing of the Context. {#figureContext}
 
 If `context >= 0` then `context` is used, and the difference between the Sample and its predicted value is encoded as is; else `-context` is used, and the difference between the Sample and its predicted value is encoded with a flipped sign.
 
+If `plane_raw_bits[ p ]` (see (#raw-least-significant-bits)) of the Plane `p` of the Sample is greater than 0, each difference `a - b` used as context is replaced by `( a - b + ( 1 << ( plane_raw_bits[ p ] - 1 ) ) ) >> plane_raw_bits[ p ]`, i.e., the differences are computed without their raw least significant bits.{V4}
+
 
 ## Quantization Table Set Indexes
 
@@ -396,6 +398,8 @@ Figure: Description of the transformation of pixels from coded, modified YCbCr c
 Cb and Cr are positively offset by `1 << bits_per_raw_sample` after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V3}
 Cb and Cr are positively offset by `rct_offset` (see (#bits-per-plane)) after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V4}
 
+If the Slice is fully raw without pixel transformation (see (#raw-lsb-count)), the JPEG 2000 RCT is not used in the Slice: the g, b, and r Samples (or b, g, and r in the case of the exception described in (#rgb-exception)) are coded in place of Y, Cb, and Cr, without offset.{V4}
+
 When FFV1 uses the JPEG 2000 RCT, the horizontal Lines are interleaved to improve caching efficiency since it is most likely that the JPEG 2000 RCT will immediately be converted to RGB during decoding. The interleaved coding order is also Y, then Cb, then Cr, and then, if used, transparency.
 
 As an example, a Frame that is two pixels wide and two pixels high could comprise the following structure:
@@ -455,7 +459,7 @@ Figure: Description of the coding of the Sample Difference in the bitstream. {#f
 
 `plane_bits[ p ]` is the count of bits used for coding the Samples of the Plane `p` of a Slice. It depends on `remap_count[ p ]`, which is the count of possible Sample values of the Plane `p` of the Slice: as defined in (#remap) if `remap_mode` is not 0, else `1 << bits_per_raw_sample`.{V4}
 
-If `colorspace_type` is 0, `plane_bits[ p ]` is defined as the following:{V4}
+If `colorspace_type` is 0, or if the Slice is fully raw without pixel transformation (see (#raw-lsb-count)), `plane_bits[ p ]` is defined as the following:{V4}
 
 ```{V4}
 ceil( log2( remap_count[ p ] ) ){V4}
@@ -474,6 +478,36 @@ plane_bits[ 3 ] = ceil( log2( remap_count[ 3 ] ) ){V4}
 Note: if `remap_mode` is 0, this gives `bits_per_raw_sample` for the Y and transparency Planes and `bits_per_raw_sample + 1` for the Cb and Cr Planes of JPEG 2000 RCT, while all of them use `bits_per_raw_sample + 1` in version 3.{V4}
 
 If `plane_bits[ p ]` is 0, no `sample_difference` is stored for the Plane `p` of the Slice, and all its Samples are 0.{V4}
+
+### Raw Least Significant Bits{V4}
+
+For each Plane `p` of a Slice, the `plane_raw_bits[ p ]` least significant bits of each `coder_input` (see [@figureSampleDifference]) are not coded with the method indicated by `coder_type` but are stored as is in the Raw LSB Block of the Slice (see (#raw-lsb-block)). `plane_raw_bits[ p ]` is defined as the following, with `raw_lsb_count[ p ]` as defined in (#raw-lsb-count):{V4}
+
+```{V4}
+min( raw_lsb_count[ p ], plane_bits[ p ] ){V4}
+```{V4}
+
+If `plane_raw_bits[ p ]` (`n` below) is greater than 0 and lower than `plane_bits[ p ]`, `coder_input`, with the sign flip indicated by the context (see (#context)) already applied, is split into a raw value, stored with `n` bits in the Raw LSB Block, and a coded value, coded in place of `coder_input` with the method indicated by `coder_type`:{V4}
+
+```{V4}
+raw_value   = ( coder_input + ( 1 << ( n - 1 ) ) ) & ( ( 1 << n ) - 1 ){V4}
+coded_value = ( coder_input + ( 1 << ( n - 1 ) ) ) >> n{V4}
+```{V4}
+Figure: Description of the split of the coded Sample Difference with raw least significant bits. {#figureRawLsbSplit}{V4}
+
+The decoder computes `coder_input` from both values, then applies the sign flip indicated by the context (see (#context)):{V4}
+
+```{V4}
+coder_input = ( coded_value << n ) + raw_value - ( 1 << ( n - 1 ) ){V4}
+```{V4}
+
+The coded value is coded as `coder_input` would be, with the same `bits` (see (#figureSampleDifference)): with the Golomb Rice coder type, the `bits` used by `sign_extend` and in the ESC case (see (#golomb-rice-mode)) is `plane_bits[ p ]`, not `plane_bits[ p ] - n`, as the coded value is between `-( 1 << ( plane_bits[ p ] - n - 1 ) )` and `1 << ( plane_bits[ p ] - n - 1 )` inclusive.{V4}
+
+If `plane_raw_bits[ p ]` is equal to `plane_bits[ p ]`, the Plane is fully raw, and the Samples themselves are stored instead of the bits of `coder_input`: the Samples of the Plane are not predicted (see (#median-predictor)), so there is no Sample Difference, no symbol is coded for them and no context is used. The raw value of each Sample is its value itself, after the remapping (see (#remapping)) and the pixel transformation (see (#rgb)), if any, stored with `plane_bits[ p ]` bits.{V4}
+
+With the Golomb Rice coder type, the run mode (see (#run-mode)) applies to the coded values: a Sample is part of a run if its coded value is 0. The raw value of each Sample of a run is stored, and its sign flip is indicated by the context of this Sample. The Sample which ends a run, i.e., the first Sample with a coded value different from 0 (see (#golomb-rice-sample-difference-coding)), also uses its own context, for its VLC context state and its sign flip, unlike the Samples without raw least significant bits, for which the context of the first Sample of the run is used.{V4}
+
+Note: the raw least significant bits are intended for the bits which are in practice noise, which the coders cannot compress. Storing them as is speeds up both encoding and decoding, and the contexts computed without them are more relevant. Storing all bits of all Planes as is bounds the size of the Slice, e.g., for incompressible content. In a fully raw Plane, the prediction would not reduce the size, as a Sample Difference has as many bits as its Sample, so the Samples themselves are stored: they are read without computing the predicted values and independently of each other.{V4}
 
 ### Range Coding Mode
 
@@ -647,7 +681,7 @@ The above describes the range decoding. Encoding is defined as any process that 
 There are three places where range coder termination is needed in FFV1.
 The first is in the `Configuration Record`, which in this case the size of the range coded bytestream is known and handled as `Closed mode`.
 The second is the switch from the `Slice Header`, which is range coded to Golomb-coded Slices as `Sentinel mode`.
-If `remap_mode` is not 0, this switch is after the last `Remap` of the Slice (see (#remap)), which is range coded.{V4}
+In version 4, this switch is after the `Remap` tables and the `raw_lsb_count` values of the Slice (see (#slice-content)), which are range coded.{V4}
 The third is the end of range-coded Slices, which need to terminate before the CRC at their end. This can be handled as `Sentinel mode` or as `Closed mode` if the CRC position has been determined.
 
 #### Range Non Binary Values
@@ -1482,6 +1516,9 @@ Slice( ) {                                                    |
             reserved                                          | u(1)
         }                                                     |
     }                                                         |
+    if (version >= 4) {                                       |{V4}
+        RawLsbBlock( )                                        |{V4}
+    }                                                         |{V4}
     if (version >= 3) {                                       |
         SliceFooter( )                                        |
     }                                                         |
@@ -1655,6 +1692,11 @@ SliceContent( ) {                                             |
             Remap( p )                                        | {V4}
         }                                                     | {V4}
     }                                                         | {V4}
+    if (version >= 4) {                                       | {V4}
+        for (p = 0; p < coded_plane_count; p++) {             | {V4}
+            raw_lsb_count[ p ]                                | ur {V4}
+        }                                                     | {V4}
+    }                                                         | {V4}
     if (colorspace_type == 0) {                               |
         for (p = 0; p < primary_color_count; p++) {           |
             for (y = 0; y < plane_pixel_height[ p ]; y++) {   |
@@ -1670,6 +1712,24 @@ SliceContent( ) {                                             |
     }                                                         |
 }                                                             |
 ```
+
+### `raw_lsb_count`{V4}
+
+`raw_lsb_count[ p ]` indicates the count of least significant bits of the coded Sample Differences of the Plane `p` of the Slice which are stored as is in the Raw LSB Block (see (#raw-least-significant-bits)). A value greater than or equal to `plane_bits[ p ]` indicates that the Plane is fully raw: its Samples themselves are stored as is.{V4}
+
+`ceil( log2( remap_count[ p ] ) )` is the count of bits of the Samples of the Plane `p` before the pixel transformation (see (#bits-per-plane)). If `colorspace_type` is not 0 and `raw_lsb_count[ p ]` is greater than or equal to this count for each Plane `p` of the Slice, the Slice is fully raw without pixel transformation: the JPEG 2000 RCT (see (#rgb)) is not used in the Slice, and `plane_bits[ p ]` is computed as if `colorspace_type` is 0, so that all Planes are fully raw and the size of the Slice is the size of its raw Samples.{V4}
+
+`raw_lsb_count` has one set of initial states, all set to 128 once at the beginning of each `Slice Content`: the states are not reset between its values. `raw_lsb_count` is after the `Remap` tables because the meaning of its values depends on `plane_bits`.{V4}
+
+`raw_lsb_count[ p ]` **MUST** be less than or equal to 32.{V4}
+
+### `coded_plane_count`{V4}
+
+`coded_plane_count` is the count of coded Planes of a Slice. Each coded Plane has its own `raw_lsb_count` value, whatever the count of `Remap` tables of the Slice. It is defined as the following:{V4}
+
+```{V4}
+primary_color_count{V4}
+```{V4}
 
 ### `primary_color_count`
 
@@ -1716,6 +1776,7 @@ A `Line` is a list of the Sample Differences (relative to the predictor) of prim
 pseudocode                                                    | type
 --------------------------------------------------------------|-----
 Line( p, y ) {                                                |
+    if (plane_raw_bits[ p ] < plane_bits[ p ]) {              |{V4}
     if (colorspace_type == 0) {                               |
         for (x = 0; x < plane_pixel_width[ p ]; x++) {        |
             sample_difference[ p ][ y ][ x ]                  | sd
@@ -1725,6 +1786,7 @@ Line( p, y ) {                                                |
             sample_difference[ p ][ y ][ x ]                  | sd
         }                                                     |
     }                                                         |
+    }                                                         |{V4}
 }                                                             |
 ```
 
@@ -1760,6 +1822,8 @@ the value is limited by frame_pixel_width {V4}
 ### `sample_difference`
 
 `sample_difference[ p ][ y ][ x ]` is the Sample Difference for Sample at Plane `p`, y position `y`, and x position `x`. The Sample value is computed based on median predictor and context described in (#samples).
+
+It is not present if `plane_raw_bits[ p ]` is equal to `plane_bits[ p ]`, i.e., if `plane_bits[ p ]` is 0 (see (#bits-per-plane)) or if the Plane is fully raw (see (#raw-least-significant-bits)). If `plane_raw_bits[ p ]` is greater than 0, the symbol contains only the coded value of the Sample Difference.{V4}
 
 ## `Remap`{V4}
 
@@ -1846,7 +1910,7 @@ Note: in `remap_mode` 2, floating point values with their sign bit equal to 0 ha
 
 The Sample values stored in the Plane `p` of the Slice are indexes in `remap_table[ p ]` and **MUST** be less than `remap_count[ p ]`. The actual Sample value is `remap_table[ p ][ index ]`, and the mapping is applied after the inverse of the pixel transformation, if any: with `colorspace_type` equal to 1, `remap_table[ 0 ]`, `remap_table[ 1 ]`, `remap_table[ 2 ]`, and `remap_table[ 3 ]` are used respectively for `g` (or `b` in the case of the exception described in (#rgb-exception)), `b` (or `g`), `r`, and transparency.{V4}
 
-With `coder_type` equal to 0, the switch from the range coder to Golomb Rice (see (#termination)) is after the last `Remap` of the Slice.{V4}
+With `coder_type` equal to 0, the switch from the range coder to Golomb Rice (see (#termination)) is after the `raw_lsb_count` values of the Slice, which follow the `Remap` tables (see (#slice-content)).{V4}
 
 ### `mul_count`{V4}
 
@@ -1873,6 +1937,29 @@ It is stored only when a value of this segment is reached for the first time jus
 `remap_delta` indicates the fine tuning of the position of a "1" element when the current multiplier is greater than 1.{V4}
 
 `remap_delta` **MUST** be greater than `-current_mul` and less than or equal to `floor( current_mul / 2 )`.{V4}
+
+## Raw LSB Block{V4}
+
+The Raw LSB Block contains the raw values of the Sample Differences, or of the Samples in the fully raw Planes (see (#raw-least-significant-bits)), with `plane_raw_bits[ p ]` bits for each Sample of each Plane `p` of the Slice, in the coding order of the Samples (see (#slice-content)), from the most significant bit to the least significant bit, followed by padding up to the next byte boundary.{V4}
+
+```c{V4}
+pseudocode                                                    | type{V4}
+--------------------------------------------------------------|-----{V4}
+RawLsbBlock( ) {                                              |{V4}
+    for (i = 0; i < raw_lsb_sample_count; i++) {              |{V4}
+        raw_value[ i ]                                        | u(n){V4}
+    }                                                         |{V4}
+    while (!byte_aligned()) {                                 |{V4}
+        raw_padding                                           | u(1){V4}
+    }                                                         |{V4}
+}                                                             |{V4}
+```{V4}
+
+`raw_lsb_sample_count` is the count of Samples of the Slice with `plane_raw_bits[ p ]` greater than 0, and `n` is `plane_raw_bits[ p ]` of the Plane `p` of each Sample.{V4}
+
+`raw_padding` **MUST** be 0.{V4}
+
+As the size of the Raw LSB Block is known from the `Slice Header` and the `Slice Content` syntax elements before the first `Line`, the decoder computes the position of its start from the end of the Slice indicated by `slice_size` (see (#slice-footer)) and reads it in parallel to the coded Sample Differences. The range coder is terminated before the Raw LSB Block (see (#termination)); in Sentinel mode the range decoder reads the first byte of the Raw LSB Block, which is discarded.{V4}
 
 ## Slice Footer
 
