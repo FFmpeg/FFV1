@@ -524,7 +524,19 @@ plane_bits[ 3 ] = ceil( log2( remap_count[ 3 ] ) ){V4}
 
 Note: if `remap_mode` is 0, this gives `bits_per_raw_sample` for the Y and transparency Planes and `bits_per_raw_sample + 1` for the Cb and Cr Planes of JPEG 2000 RCT, while all of them use `bits_per_raw_sample + 1` in version 3.{V4}
 
-Else (`colorspace_type` is 2), `rct_offset` is `1 << bits_per_raw_sample`, `plane_bits[ 0 ]` is `bits_per_raw_sample` for the Y Plane, and `plane_bits[ p ]` is `bits_per_raw_sample + 1` for the Gd, Cb, and Cr Planes.{V4}
+Else (`colorspace_type` is 2), `remap_count[ 0 ]`, `remap_count[ 1 ]`, `remap_count[ 2 ]`, and `remap_count[ 3 ]` are the counts of possible values of the Gr, Gb, B, and R Samples respectively, `remap_count[ 1 ]` being equal to `remap_count[ 0 ]` (see (#remap)), `rct_offset` is `remap_count[ 0 ]`, and `plane_bits[ p ]` is defined as the following for the Y, Gd, Cb, and Cr Planes:{V4}
+
+```{V4}
+plane_bits[ 0 ] = ceil( log2( max( remap_count[ 0 ], remap_count[ 2 ], {V4}
+                                   remap_count[ 3 ] ) ) ){V4}
+plane_bits[ 1 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 1 ] ) ){V4}
+plane_bits[ 2 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 2 ] ) ){V4}
+plane_bits[ 3 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 3 ] ) ){V4}
+```{V4}
+
+Y is between 0 and the highest of `remap_count[ 0 ] - 1`, `remap_count[ 2 ] - 1`, and `remap_count[ 3 ] - 1` inclusive, as `slice_rct_by_coef + slice_rct_ry_coef` is at most 4.{V4}
+
+Note: if `remap_mode` is 0, this gives `bits_per_raw_sample` for the Y Plane and `bits_per_raw_sample + 1` for the Gd, Cb, and Cr Planes.{V4}
 
 If `plane_bits[ p ]` is 0, no `sample_difference` is stored for the Plane `p` of the Slice, and all its Samples are 0.{V4}
 
@@ -1267,7 +1279,7 @@ Table: The definitions for `colorspace_type` values. {#tableColorspaceType}
 
 FFV1 bitstreams with `colorspace_type == 1 && (chroma_planes != 1 || log2_h_chroma_subsample != 0 || log2_v_chroma_subsample != 0)` are not part of this specification.
 
-FFV1 bitstreams with `colorspace_type == 2 && (chroma_planes != 1 || log2_h_chroma_subsample != 0 || log2_v_chroma_subsample != 0 || extra_plane != 0 || remap_mode != 0)` are not part of this specification.{V4}
+FFV1 bitstreams with `colorspace_type == 2 && (chroma_planes != 1 || log2_h_chroma_subsample != 0 || log2_v_chroma_subsample != 0 || extra_plane != 0)` are not part of this specification.{V4}
 
 ### `chroma_planes`
 
@@ -1741,7 +1753,15 @@ pseudocode                                                    | type
 SliceContent( ) {                                             |
     if (remap_mode) {                                         | {V4}
         for (p = 0; p < primary_color_count; p++) {           | {V4}
-            Remap( p )                                        | {V4}
+            if (colorspace_type == 2 && p > 0) {              | {V4}
+                Remap( p + 1 )                                | {V4}
+            } else {                                          | {V4}
+                Remap( p )                                    | {V4}
+            }                                                 | {V4}
+        }                                                     | {V4}
+        if (colorspace_type == 2) {                           | {V4}
+            remap_table[ 1 ] = remap_table[ 0 ]               | {V4}
+            remap_count[ 1 ] = remap_count[ 0 ]               | {V4}
         }                                                     | {V4}
     }                                                         | {V4}
     if (colorspace_type == 0) {                               |
@@ -1967,9 +1987,11 @@ remap_mode == 2 && i < ( 1 << ( bits_per_raw_sample - 1 ) ){V4}
 
 Note: in `remap_mode` 2, floating point values with their sign bit equal to 0 have their other bits flipped. That arranges values with similar exponents closer together.{V4}
 
-`remap_count[ p ]` **MUST** be greater than 0, and it **MUST** be less than or equal to the count of Samples of the Plane `p` in the Slice.{V4}
+With `colorspace_type` equal to 2, the Gr and Gb Samples, which are from the same color filter, share the same Remap table: `Remap( 0 )` stores it for both and is followed by `Remap( 2 )` for the B Samples and `Remap( 3 )` for the R Samples (see (#slice-content)).{V4}
 
-The Sample values stored in the Plane `p` of the Slice are indexes in `remap_table[ p ]` and **MUST** be less than `remap_count[ p ]`. The actual Sample value is `remap_table[ p ][ index ]`, and the mapping is applied after the inverse of the pixel transformation, if any: with `colorspace_type` equal to 1, `remap_table[ 0 ]`, `remap_table[ 1 ]`, `remap_table[ 2 ]`, and `remap_table[ 3 ]` are used respectively for `g` (or `b` in the case of the exception described in (#rgb-exception)), `b` (or `g`), `r`, and transparency.{V4}
+`remap_count[ p ]` **MUST** be greater than 0, and it **MUST** be less than or equal to the count of Samples of the Plane `p` in the Slice, or with `colorspace_type` equal to 2, to the count of Samples using `remap_table[ p ]` in the Slice (Gr and Gb Samples for `remap_table[ 0 ]`).{V4}
+
+The Sample values stored in the Plane `p` of the Slice are indexes in `remap_table[ p ]` and **MUST** be less than `remap_count[ p ]`. The actual Sample value is `remap_table[ p ][ index ]`, and the mapping is applied after the inverse of the pixel transformation, if any: with `colorspace_type` equal to 1, `remap_table[ 0 ]`, `remap_table[ 1 ]`, `remap_table[ 2 ]`, and `remap_table[ 3 ]` are used respectively for `g` (or `b` in the case of the exception described in (#rgb-exception)), `b` (or `g`), `r`, and transparency; with `colorspace_type` equal to 2, they are used respectively for Gr, Gb, B, and R (see (#bayer)).{V4}
 
 With `coder_type` equal to 0, the switch from the range coder to Golomb Rice (see (#termination)) is after the last `Remap` of the Slice.{V4}
 
