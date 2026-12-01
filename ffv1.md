@@ -396,6 +396,8 @@ Figure: Description of the transformation of pixels from coded, modified YCbCr c
 Cb and Cr are positively offset by `1 << bits_per_raw_sample` after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V3}
 Cb and Cr are positively offset by `rct_offset` (see (#bits-per-plane)) after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V4}
 
+If the Slice is without pixel transformation (see (#slice-rct-off)), the JPEG 2000 RCT is not used in the Slice: the g, b, and r Samples (or b, g, and r in the case of the exception described in (#rgb-exception)) are coded in place of Y, Cb, and Cr, without offset.{V4}
+
 The weights of Cb and Cr in the computation of Y are indicated for each Slice by `slice_rct_by_coef` and `slice_rct_ry_coef` (see (#slice-rct-by-coef) and (#slice-rct-ry-coef)), so the formulae above are generalized as follows:{V4}
 
 ```{V4}
@@ -464,7 +466,7 @@ Figure: Description of the coding of the Sample Difference in the bitstream. {#f
 
 `plane_bits[ p ]` is the count of bits used for coding the Samples of the Plane `p` of a Slice. It depends on `remap_count[ p ]`, which is the count of possible Sample values of the Plane `p` of the Slice: as defined in (#remap) if `remap_mode` is not 0, else `1 << bits_per_raw_sample`.{V4}
 
-If `colorspace_type` is 0, `plane_bits[ p ]` is defined as the following:{V4}
+If `colorspace_type` is 0, or if the Slice is without pixel transformation (see (#slice-rct-off)), `plane_bits[ p ]` is defined as the following:{V4}
 
 ```{V4}
 ceil( log2( remap_count[ p ] ) ){V4}
@@ -656,7 +658,7 @@ The above describes the range decoding. Encoding is defined as any process that 
 There are three places where range coder termination is needed in FFV1.
 The first is in the `Configuration Record`, which in this case the size of the range coded bytestream is known and handled as `Closed mode`.
 The second is the switch from the `Slice Header`, which is range coded to Golomb-coded Slices as `Sentinel mode`.
-If `remap_mode` is not 0, this switch is after the last `Remap` of the Slice (see (#remap)), which is range coded.{V4}
+In version 4, this switch is after the `Remap` tables and the pixel transformation parameters of the Slice (see (#slice-content)), which are range coded.{V4}
 The third is the end of range-coded Slices, which need to terminate before the CRC at their end. This can be handled as `Sentinel mode` or as `Closed mode` if the CRC position has been determined.
 
 #### Range Non Binary Values
@@ -1529,10 +1531,6 @@ SliceHeader( ) {                                              |
     if (version >= 4) {                                       |   {V4}
         reset_contexts                                        | br{V4}
         slice_coding_mode                                     | ur{V4}
-        if (slice_coding_mode != 1 && colorspace_type != 0) { |   {V4}
-            slice_rct_by_coef                                 | ur{V4}
-            slice_rct_ry_coef                                 | ur{V4}
-        }                                                     |   {V4}
         remap_mode                                            | ur{V4}
     }                                                         |   {V4}
 }                                                             |
@@ -1635,20 +1633,6 @@ Inferred to be 0 if not present.{V4}
 | Other | reserved for future use      |{V4}
 Table: The definitions for `slice_coding_mode` values. {#tableSliceCodingMode}
 
-### `slice_rct_by_coef`{V4}
-
-`slice_rct_by_coef` indicates the weight of Cb in the computation of Y in the reversible pixel transformation (see (#rgb)).{V4}
-
-Inferred to be 1 if not present.{V4}
-
-### `slice_rct_ry_coef`{V4}
-
-`slice_rct_ry_coef` indicates the weight of Cr in the computation of Y in the reversible pixel transformation (see (#rgb)).{V4}
-
-Inferred to be 1 if not present.{V4}
-
-`slice_rct_by_coef + slice_rct_ry_coef` **MUST** be less than or equal to 4.{V4}
-
 ### `remap_mode`{V4}
 
 `remap_mode` indicates the use of Sample value remapping (see (#remapping)).{V4}
@@ -1682,6 +1666,15 @@ SliceContent( ) {                                             |
             Remap( p )                                        | {V4}
         }                                                     | {V4}
     }                                                         | {V4}
+    if (version >= 4) {                                       | {V4}
+        if (slice_coding_mode != 1 && colorspace_type != 0) { | {V4}
+            slice_rct_off                                     | ur {V4}
+            if (!slice_rct_off) {                             | {V4}
+                slice_rct_by_coef                             | ur {V4}
+                slice_rct_ry_coef                             | ur {V4}
+            }                                                 | {V4}
+        }                                                     | {V4}
+    }                                                         | {V4}
     if (colorspace_type == 0) {                               |
         for (p = 0; p < primary_color_count; p++) {           |
             for (y = 0; y < plane_pixel_height[ p ]; y++) {   |
@@ -1697,6 +1690,39 @@ SliceContent( ) {                                             |
     }                                                         |
 }                                                             |
 ```
+
+### `slice_rct_off`{V4}
+
+`slice_rct_off` indicates if the pixel transformation of the color space, the JPEG 2000 RCT (see (#rgb)), is not used in the Slice.{V4}
+
+|value  | pixel transformation                              |{V4}
+|-------|:--------------------------------------------------|{V4}
+| 0     | used                                              |{V4}
+| 1     | not used                                          |{V4}
+| Other | reserved for future use                           |{V4}
+Table: The definitions for `slice_rct_off` values. {#tableSliceRctOff}{V4}
+
+Inferred to be 0 if not present.{V4}
+
+A Slice is without pixel transformation if `slice_rct_off` is 1. In a Slice without pixel transformation, the Samples are coded in place of the transformed values (see (#rgb)), and `plane_bits` is computed as if `colorspace_type` is 0 (see (#bits-per-plane)).{V4}
+
+Background: the pixel transformation does not always reduce the Sample Differences, e.g. with the sensor values of cameras, for which the differences between color components add the noise of the Samples. `slice_rct_off`, `slice_rct_by_coef`, and `slice_rct_ry_coef` are after the `Remap` tables so that an encoder can choose them on the remapped Samples.{V4}
+
+`slice_rct_off`, `slice_rct_by_coef`, and `slice_rct_ry_coef` share one set of initial states, all set to 128 once at the beginning of each `Slice Content`: the states are not reset between these fields.{V4}
+
+### `slice_rct_by_coef`{V4}
+
+`slice_rct_by_coef` indicates the weight of Cb in the computation of Y in the reversible pixel transformation (see (#rgb)).{V4}
+
+Inferred to be 1 if not present.{V4}
+
+### `slice_rct_ry_coef`{V4}
+
+`slice_rct_ry_coef` indicates the weight of Cr in the computation of Y in the reversible pixel transformation (see (#rgb)).{V4}
+
+Inferred to be 1 if not present.{V4}
+
+`slice_rct_by_coef + slice_rct_ry_coef` **MUST** be less than or equal to 4.{V4}
 
 ### `primary_color_count`
 
@@ -1873,7 +1899,7 @@ Note: in `remap_mode` 2, floating point values with their sign bit equal to 0 ha
 
 The Sample values stored in the Plane `p` of the Slice are indexes in `remap_table[ p ]` and **MUST** be less than `remap_count[ p ]`. The actual Sample value is `remap_table[ p ][ index ]`, and the mapping is applied after the inverse of the pixel transformation, if any: with `colorspace_type` equal to 1, `remap_table[ 0 ]`, `remap_table[ 1 ]`, `remap_table[ 2 ]`, and `remap_table[ 3 ]` are used respectively for `g` (or `b` in the case of the exception described in (#rgb-exception)), `b` (or `g`), `r`, and transparency.{V4}
 
-With `coder_type` equal to 0, the switch from the range coder to Golomb Rice (see (#termination)) is after the last `Remap` of the Slice.{V4}
+With `coder_type` equal to 0, the switch from the range coder to Golomb Rice (see (#termination)) is after the pixel transformation parameters of the Slice, which follow the `Remap` tables (see (#slice-content)).{V4}
 
 ### `mul_count`{V4}
 
