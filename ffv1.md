@@ -334,6 +334,7 @@ For each Plane of each Slice, a Quantization Table Set is selected from an index
 - For Y Plane, `quant_table_set_index[ 0 ]` index is used.
 - For Cb and Cr Planes, `quant_table_set_index[ 1 ]` index is used.
 - For extra Plane, `quant_table_set_index[ (version <= 3 || chroma_planes) ? 2 : 1 ]` index is used.
+- For Bayer (`colorspace_type` equal to 2), `quant_table_set_index[ 0 ]` is used for the Y Plane, `quant_table_set_index[ 1 ]` for the Cb and Cr Planes, and `quant_table_set_index[ 2 ]` for the Gd Plane (see (#bayer)).{V4}
 
 Background: in the first implementations of the FFV1 bitstream, the index for Cb and Cr Planes was stored even if it was not used (`chroma_planes` set to 0), this index is kept for `version <= 3` in order to keep compatibility with FFV1 bitstreams in the wild.
 
@@ -447,6 +448,47 @@ Figure: Description of the transformation of pixels from coded, modified YCbCr c
 
 Background: At the time of this writing, in all known implementations of the FFV1 bitstream, when `bits_per_raw_sample` was between 9 and 15 inclusive and `extra_plane` was 0, Green Blue Red (GBR) Planes were used as Blue Green Red (BGR) Planes during both encoding and decoding. Meanwhile, 16-bit JPEG 2000 RCT was implemented without this issue in one implementation and validated by one conformance checker. Methods to address this exception for the transform are under consideration for the next version of the FFV1 bitstream.
 
+### Bayer{V4}
+
+This color space codes the Samples of a color filter array image, in which each pixel has a single color component, red, green, or blue, laid out according to a Bayer pattern indicated by `bayer_order` (see (#bayer-order)).{V4}
+
+This color space requires 4 Planes, computed from the MacroPixels of 2x2 pixels. [@figureBayerRggb] depicts a MacroPixel with the RGGB pattern (`bayer_order` equal to 0), where `R` is the red Sample, `Gr` is the green Sample on the same row as `R`, `Gb` is the green Sample on the same row as `B`, and `B` is the blue Sample.{V4}
+
+```{V4}
++----+----+{V4}
+| R  | Gr |{V4}
++----+----+{V4}
+| Gb | B  |{V4}
++----+----+{V4}
+```{V4}
+Figure: A depiction of a MacroPixel with the RGGB Bayer pattern. {#figureBayerRggb}{V4}
+
+Each MacroPixel is coded as one Sample in each of the 4 Planes, Y, Gd, Cb, and Cr, which are computed with a reversible pixel transformation derived from [@?Bayer-RCT], using the `slice_rct_by_coef` and `slice_rct_ry_coef` weights (see (#slice-rct-by-coef) and (#slice-rct-ry-coef)):{V4}
+
+```{V4}
+Gd = Gr - Gb{V4}
+Gm = Gb + ( Gd >> 1 ){V4}
+Cb = B - Gm{V4}
+Cr = R - Gm{V4}
+Y  = Gm + ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+```{V4}
+Figure: Description of the transformation of pixels from Bayer pattern to coded Planes. {#figureBayerToPlanes}{V4}
+
+```{V4}
+Gm = Y - ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+B  = Cb + Gm{V4}
+R  = Cr + Gm{V4}
+Gb = Gm - ( Gd >> 1 ){V4}
+Gr = Gb + Gd{V4}
+```{V4}
+Figure: Description of the transformation of pixels from coded Planes to Bayer pattern. {#figurePlanesToBayer}{V4}
+
+Gd, Cb, and Cr are positively offset by `rct_offset` (see (#bits-per-plane)) after the transformation from the Bayer pattern to the coded Planes, and they are negatively offset by the same value before the transformation from the coded Planes to the Bayer pattern in order to have only nonnegative values.{V4}
+
+The Lines are interleaved: for each row of MacroPixels from top to bottom, each Plane is coded in the order Y, Gd, Cb, and then Cr, and for each Plane, each Sample is coded from left to right.{V4}
+
+`frame_pixel_width` and `frame_pixel_height` **MUST** be multiples of 2.{V4}
+
 ## Coding of the Sample Difference
 
 Instead of coding the n+1 bits of the Sample Difference with Huffman or Range coding (or n+2 bits, in the case of JPEG 2000 RCT), only the n (or n+1, in the case of JPEG 2000 RCT) least significant bits are used, since this is sufficient to recover the original Sample. In (#figureSampleDifference), the term `bits` represents `bits_per_raw_sample + 1` for JPEG 2000 RCT or `bits_per_raw_sample` otherwise:{V3}
@@ -470,7 +512,7 @@ If `colorspace_type` is 0, `plane_bits[ p ]` is defined as the following:{V4}
 ceil( log2( remap_count[ p ] ) ){V4}
 ```{V4}
 
-Else, `rct_offset` is `remap_count[ 0 ]`, and `plane_bits[ p ]` is defined as the following for the Y, Cb, Cr, and transparency Planes:{V4}
+Else, if `colorspace_type` is 1, `rct_offset` is `remap_count[ 0 ]`, and `plane_bits[ p ]` is defined as the following for the Y, Cb, Cr, and transparency Planes:{V4}
 
 ```{V4}
 plane_bits[ 0 ] = ceil( log2( max( remap_count[ 0 ], remap_count[ 1 ], {V4}
@@ -481,6 +523,8 @@ plane_bits[ 3 ] = ceil( log2( remap_count[ 3 ] ) ){V4}
 ```{V4}
 
 Note: if `remap_mode` is 0, this gives `bits_per_raw_sample` for the Y and transparency Planes and `bits_per_raw_sample + 1` for the Cb and Cr Planes of JPEG 2000 RCT, while all of them use `bits_per_raw_sample + 1` in version 3.{V4}
+
+Else (`colorspace_type` is 2), `rct_offset` is `1 << bits_per_raw_sample`, `plane_bits[ 0 ]` is `bits_per_raw_sample` for the Y Plane, and `plane_bits[ p ]` is `bits_per_raw_sample + 1` for the Gd, Cb, and Cr Planes.{V4}
 
 If `plane_bits[ p ]` is 0, no `sample_difference` is stored for the Plane `p` of the Slice, and all its Samples are 0.{V4}
 
@@ -1101,6 +1145,9 @@ Parameters( ) {                                               |
     log2_h_chroma_subsample                                   | ur
     log2_v_chroma_subsample                                   | ur
     extra_plane                                               | br
+    if (colorspace_type == 2) {                               |{V4}
+        bayer_order                                           | ur{V4}
+    }                                                         |{V4}
     if (version >= 3) {                                       |
         num_h_slices - 1                                      | ur
         num_v_slices - 1                                      | ur
@@ -1214,10 +1261,13 @@ If `state_transition_delta` is not present in the FFV1 bitstream, all range code
 |-------|:------------------------|:------------------------|:------------------------|:------------------------|
 | 0     | YCbCr                   | None                    | Transparency            | Plane then Line         |
 | 1     | RGB                     | JPEG 2000 RCT           | Transparency            | Line then Plane         |
+| 2     | Bayer                   | Bayer RCT               | reserved for future use | Line then Plane         |{V4}
 | Other | reserved for future use | reserved for future use | reserved for future use | reserved for future use |
 Table: The definitions for `colorspace_type` values. {#tableColorspaceType}
 
 FFV1 bitstreams with `colorspace_type == 1 && (chroma_planes != 1 || log2_h_chroma_subsample != 0 || log2_v_chroma_subsample != 0)` are not part of this specification.
+
+FFV1 bitstreams with `colorspace_type == 2 && (chroma_planes != 1 || log2_h_chroma_subsample != 0 || log2_v_chroma_subsample != 0 || extra_plane != 0 || remap_mode != 0)` are not part of this specification.{V4}
 
 ### `chroma_planes`
 
@@ -1259,6 +1309,16 @@ Decoders **SHOULD** accept and interpret `bits_per_raw_sample = 0` as 8.
 | 0     | extra Plane is not present |
 | 1     | extra Plane is present     |
 Table: The definitions for `extra_plane` values. {#tableExtraPlane}
+
+### `bayer_order`{V4}
+
+`bayer_order` indicates the Bayer pattern of the color filter array (see (#bayer)).{V4}
+
+|value  | Bayer pattern                                     |{V4}
+|-------|:--------------------------------------------------|{V4}
+| 0     | RGGB (red, green, then green, blue)               |{V4}
+| Other | reserved for future use                           |{V4}
+Table: The definitions for `bayer_order` values. {#tableBayerOrder}{V4}
 
 ### `num_h_slices`
 
@@ -1569,6 +1629,7 @@ Inferred to be 1 if not present.
 ```
 1 + ( ( chroma_planes || version <= 3 ) ? 1 : 0 )
     + ( extra_plane ? 1 : 0 )
+    + ( colorspace_type == 2 ? 1 : 0 ){V4}
 ```
 
 ### `quant_table_set_index`
@@ -1637,13 +1698,13 @@ Table: The definitions for `slice_coding_mode` values. {#tableSliceCodingMode}
 
 ### `slice_rct_by_coef`{V4}
 
-`slice_rct_by_coef` indicates the weight of Cb in the computation of Y in the reversible pixel transformation (see (#rgb)).{V4}
+`slice_rct_by_coef` indicates the weight of Cb in the computation of Y in the reversible pixel transformation (see (#rgb) and (#bayer)).{V4}
 
 Inferred to be 1 if not present.{V4}
 
 ### `slice_rct_ry_coef`{V4}
 
-`slice_rct_ry_coef` indicates the weight of Cr in the computation of Y in the reversible pixel transformation (see (#rgb)).{V4}
+`slice_rct_ry_coef` indicates the weight of Cr in the computation of Y in the reversible pixel transformation (see (#rgb) and (#bayer)).{V4}
 
 Inferred to be 1 if not present.{V4}
 
@@ -1671,7 +1732,8 @@ Table: The definitions for `remap_mode` values. {#tableRemapMode}{V4}
 
 A `Slice Content` contains all Line elements part of the `Slice`.
 
-Depending on the configuration, Line elements are ordered by Plane then by row (YCbCr) or by row then by Plane (RGB).
+Depending on the configuration, Line elements are ordered by Plane then by row (YCbCr) or by row then by Plane (RGB).{V3}
+Depending on the configuration, Line elements are ordered by Plane then by row (YCbCr) or by row then by Plane (RGB and Bayer).{V4}
 
 ```c
 pseudocode                                                    | type
@@ -1694,6 +1756,12 @@ SliceContent( ) {                                             |
                 Line( p, y )                                  |
             }                                                 |
         }                                                     |
+    } else if (colorspace_type == 2) {                        |{V4}
+        for (y = 0; y < slice_pixel_height / 2; y++) {        |{V4}
+            for (p = 0; p < 4; p++) {                         |{V4}
+                Line( p, y )                                  |{V4}
+            }                                                 |{V4}
+        }                                                     |{V4}
     }                                                         |
 }                                                             |
 ```
@@ -1738,7 +1806,8 @@ min( floor( slice_y * frame_macropixel_height / num_v_slices + 0.5 ) {V4}
 `macropixel_height` is the height in pixels of a MacroPixel. It is defined as the following:{V4}
 
 ```{V4}
-1 << log2_v_chroma_subsample{V4}
+colorspace_type == 2 ? max( 2, 1 << log2_v_chroma_subsample ){V4}
+                     : 1 << log2_v_chroma_subsample{V4}
 ```{V4}
 
 `frame_macropixel_height` is the height of the Frame in MacroPixels. It is defined as the following:{V4}
@@ -1763,6 +1832,10 @@ Line( p, y ) {                                                |
         for (x = 0; x < slice_pixel_width; x++) {             |
             sample_difference[ p ][ y ][ x ]                  | sd
         }                                                     |
+    } else if (colorspace_type == 2) {                        |{V4}
+        for (x = 0; x < slice_pixel_width / 2; x++) {         |{V4}
+            sample_difference[ p ][ y ][ x ]                  | sd{V4}
+        }                                                     |{V4}
     }                                                         |
 }                                                             |
 ```
@@ -1799,7 +1872,8 @@ min( floor( slice_x * frame_macropixel_width / num_h_slices + 0.5 ) {V4}
 `macropixel_width` is the width in pixels of a MacroPixel. It is defined as the following:{V4}
 
 ```{V4}
-1 << log2_h_chroma_subsample{V4}
+colorspace_type == 2 ? max( 2, 1 << log2_h_chroma_subsample ){V4}
+                     : 1 << log2_h_chroma_subsample{V4}
 ```{V4}
 
 `frame_macropixel_width` is the width of the Frame in MacroPixels. It is defined as the following:{V4}

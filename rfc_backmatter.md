@@ -56,6 +56,16 @@
   <refcontent>ISO/IEC 14496-12:2020</refcontent>
 </reference>
 
+<reference anchor="Bayer-RCT" target="https://doi.org/10.1017/ATSIP.2013.6">{V4}
+  <front>{V4}
+    <title>Reversible color transform for Bayer color filter array images</title>{V4}
+    <author initials="S." surname="Poomrittigul"/>{V4}
+    <date year="2013"/>{V4}
+  </front>{V4}
+  <refcontent>APSIPA Transactions on Signal and Information Processing, Vol. 2, Issue 1, pp. 1-10</refcontent>{V4}
+  <seriesInfo name="DOI" value="10.1017/ATSIP.2013.6"/>{V4}
+</reference>{V4}
+{V4}
 <reference anchor="Range-Encoding">
   <front>
     <title>Range encoding: an algorithm for removing redundancy from a digitised message</title>
