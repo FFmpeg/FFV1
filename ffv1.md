@@ -396,6 +396,15 @@ Figure: Description of the transformation of pixels from coded, modified YCbCr c
 Cb and Cr are positively offset by `1 << bits_per_raw_sample` after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V3}
 Cb and Cr are positively offset by `rct_offset` (see (#bits-per-plane)) after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V4}
 
+The weights of Cb and Cr in the computation of Y are indicated for each Slice by `slice_rct_by_coef` and `slice_rct_ry_coef` (see (#slice-rct-by-coef) and (#slice-rct-ry-coef)), so the formulae above are generalized as follows:{V4}
+
+```{V4}
+Y = g + ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+g = Y - ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+```{V4}
+
+With `slice_rct_by_coef` and `slice_rct_ry_coef` both equal to 1, these formulae are identical to the formulae above. The same generalization applies to the formulae used in case of exception (see (#rgb-exception)), with `b` in place of `g`.{V4}
+
 When FFV1 uses the JPEG 2000 RCT, the horizontal Lines are interleaved to improve caching efficiency since it is most likely that the JPEG 2000 RCT will immediately be converted to RGB during decoding. The interleaved coding order is also Y, then Cb, then Cr, and then, if used, transparency.
 
 As an example, a Frame that is two pixels wide and two pixels high could comprise the following structure:
@@ -1520,6 +1529,10 @@ SliceHeader( ) {                                              |
     if (version >= 4) {                                       |   {V4}
         reset_contexts                                        | br{V4}
         slice_coding_mode                                     | ur{V4}
+        if (slice_coding_mode != 1 && colorspace_type != 0) { |   {V4}
+            slice_rct_by_coef                                 | ur{V4}
+            slice_rct_ry_coef                                 | ur{V4}
+        }                                                     |   {V4}
         remap_mode                                            | ur{V4}
     }                                                         |   {V4}
 }                                                             |
@@ -1621,6 +1634,20 @@ Inferred to be 0 if not present.{V4}
 | 1     | raw PCM                      |{V4}
 | Other | reserved for future use      |{V4}
 Table: The definitions for `slice_coding_mode` values. {#tableSliceCodingMode}
+
+### `slice_rct_by_coef`{V4}
+
+`slice_rct_by_coef` indicates the weight of Cb in the computation of Y in the reversible pixel transformation (see (#rgb)).{V4}
+
+Inferred to be 1 if not present.{V4}
+
+### `slice_rct_ry_coef`{V4}
+
+`slice_rct_ry_coef` indicates the weight of Cr in the computation of Y in the reversible pixel transformation (see (#rgb)).{V4}
+
+Inferred to be 1 if not present.{V4}
+
+`slice_rct_by_coef + slice_rct_ry_coef` **MUST** be less than or equal to 4.{V4}
 
 ### `remap_mode`{V4}
 
