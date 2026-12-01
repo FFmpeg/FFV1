@@ -395,6 +395,15 @@ Figure: Description of the transformation of pixels from coded, modified YCbCr c
 
 Cb and Cr are positively offset by `1 << bits_per_raw_sample` after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.
 
+The weights of Cb and Cr in the computation of Y are indicated for each Slice by `slice_rct_by_coef` and `slice_rct_ry_coef` (see (#slice-rct-by-coef) and (#slice-rct-ry-coef)), so the formulae above are generalized as follows:{V4}
+
+```{V4}
+Y = g + ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+g = Y - ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+```{V4}
+
+With `slice_rct_by_coef` and `slice_rct_ry_coef` both equal to 1, the weighted term is `( Cb + Cr ) >> 2`, as in the JPEG 2000 RCT. The formulae used in case of exception are generalized the same way (see (#rgb-exception)).{V4}
+
 When FFV1 uses the JPEG 2000 RCT, the horizontal Lines are interleaved to improve caching efficiency since it is most likely that the JPEG 2000 RCT will immediately be converted to RGB during decoding. The interleaved coding order is also Y, then Cb, then Cr, and then, if used, transparency.
 
 As an example, a Frame that is two pixels wide and two pixels high could comprise the following structure:
@@ -434,6 +443,13 @@ AART:b = Y - ((Cb + Cr) >> 2)
 AART:r = Cr + b
 AART:g = Cb + b
 Figure: Description of the transformation of pixels from coded, modified YCbCr color space to RGB color space (in case of exception). {#figureYcbcrRgbException}
+
+With the weights indicated by `slice_rct_by_coef` and `slice_rct_ry_coef` (see (#rgb)), the formulae above for Y and b are generalized as follows, the other ones being unchanged:{V4}
+
+```{V4}
+Y = b + ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+b = Y - ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+```{V4}
 
 Background: At the time of this writing, in all known implementations of the FFV1 bitstream, when `bits_per_raw_sample` was between 9 and 15 inclusive and `extra_plane` was 0, Green Blue Red (GBR) Planes were used as Blue Green Red (BGR) Planes during both encoding and decoding. Meanwhile, 16-bit JPEG 2000 RCT was implemented without this issue in one implementation and validated by one conformance checker. Methods to address this exception for the transform are under consideration for the next version of the FFV1 bitstream.
 
@@ -1497,6 +1513,10 @@ SliceHeader( ) {                                              |
     if (version >= 4) {                                       |   {V4}
         reset_contexts                                        | br{V4}
         slice_coding_mode                                     | ur{V4}
+        if (slice_coding_mode != 1 && colorspace_type != 0) { |   {V4}
+            slice_rct_by_coef                                 | ur{V4}
+            slice_rct_ry_coef                                 | ur{V4}
+        }                                                     |   {V4}
         remap_mode                                            | ur{V4}
     }                                                         |   {V4}
 }                                                             |
@@ -1598,6 +1618,22 @@ Inferred to be 0 if not present.{V4}
 | 1     | raw PCM                      |{V4}
 | Other | reserved for future use      |{V4}
 Table: The definitions for `slice_coding_mode` values. {#tableSliceCodingMode}
+
+### `slice_rct_by_coef`{V4}
+
+`slice_rct_by_coef` indicates the weight of Cb in the computation of Y in the reversible pixel transformation (see (#rgb)).{V4}
+
+Inferred to be 1 if not present.{V4}
+
+### `slice_rct_ry_coef`{V4}
+
+`slice_rct_ry_coef` indicates the weight of Cr in the computation of Y in the reversible pixel transformation (see (#rgb)).{V4}
+
+Inferred to be 1 if not present.{V4}
+
+The sum of the 2 weights, `slice_rct_by_coef + slice_rct_ry_coef`, **MUST** be less than or equal to 4.{V4}
+
+Note: as the weights are not negative and their sum is at most 4, Y is between the smallest and the largest of the 3 Sample values of the pixel, after the remapping, if any.{V4}
 
 ### `remap_mode`{V4}
 
