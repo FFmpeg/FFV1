@@ -461,15 +461,17 @@ If `colorspace_type` is 0, `plane_bits[ p ]` is defined as the following:{V4}
 ceil( log2( remap_count[ p ] ) ){V4}
 ```{V4}
 
-Else, `rct_offset` is `remap_count[ 0 ]`, and `plane_bits[ p ]` is defined as the following for the Y, Cb, Cr, and transparency Planes:{V4}
+Else, `rct_offset` is `remap_count[ 0 ] - 1` if `remap_mode` is not 0 and `remap_count[ 0 ]` otherwise, and `plane_bits[ p ]` is defined as the following for the Y, Cb, Cr, and transparency Planes:{V4}
 
 ```{V4}
 plane_bits[ 0 ] = ceil( log2( max( remap_count[ 0 ], remap_count[ 1 ], {V4}
                                    remap_count[ 2 ] ) ) ){V4}
-plane_bits[ 1 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 1 ] ) ){V4}
-plane_bits[ 2 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 2 ] ) ){V4}
+plane_bits[ 1 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 1 ] - 1 ) ){V4}
+plane_bits[ 2 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 2 ] - 1 ) ){V4}
 plane_bits[ 3 ] = ceil( log2( remap_count[ 3 ] ) ){V4}
 ```{V4}
+
+If `remap_mode` is not 0, `rct_offset` is the lowest value for which the offset Cb and Cr are nonnegative, so Cb is between 0 and `remap_count[ 0 ] + remap_count[ 1 ] - 2` inclusive and Cr is between 0 and `remap_count[ 0 ] + remap_count[ 2 ] - 2` inclusive. For example, a Slice with only one value in each Plane has `plane_bits[ p ]` equal to 0 for all Planes. If `remap_mode` is 0, the lowest value would not reduce `plane_bits[ p ]`, and `remap_count[ 0 ]`, the value of Cb and Cr in a gray pixel, is a multiple of the size of the quantization tables: on the first Line of a Slice, the difference between such a Sample and the Sample above, which is 0, is quantized to 0, so that such Samples can be coded as runs with the Golomb Rice coder type (see (#run-mode)).{V4}
 
 Note: if `remap_mode` is 0, this gives `bits_per_raw_sample` for the Y and transparency Planes and `bits_per_raw_sample + 1` for the Cb and Cr Planes of JPEG 2000 RCT, while all of them use `bits_per_raw_sample + 1` in version 3.{V4}
 
