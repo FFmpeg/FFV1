@@ -393,7 +393,8 @@ AART:r = Cr + g
 AART:b = Cb + g
 Figure: Description of the transformation of pixels from coded, modified YCbCr color space to RGB color space. {#figureYcbcrRgb}
 
-Cb and Cr are positively offset by `1 << bits_per_raw_sample` after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.
+Cb and Cr are positively offset by `1 << bits_per_raw_sample` after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V3}
+Cb and Cr are positively offset by `rct_offset` (see (#bits-per-plane)) after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V4}
 
 When FFV1 uses the JPEG 2000 RCT, the horizontal Lines are interleaved to improve caching efficiency since it is most likely that the JPEG 2000 RCT will immediately be converted to RGB during decoding. The interleaved coding order is also Y, then Cb, then Cr, and then, if used, transparency.
 
@@ -439,7 +440,8 @@ Background: At the time of this writing, in all known implementations of the FFV
 
 ## Coding of the Sample Difference
 
-Instead of coding the n+1 bits of the Sample Difference with Huffman or Range coding (or n+2 bits, in the case of JPEG 2000 RCT), only the n (or n+1, in the case of JPEG 2000 RCT) least significant bits are used, since this is sufficient to recover the original Sample. In (#figureSampleDifference), the term `bits` represents `bits_per_raw_sample + 1` for JPEG 2000 RCT or `bits_per_raw_sample` otherwise:
+Instead of coding the n+1 bits of the Sample Difference with Huffman or Range coding (or n+2 bits, in the case of JPEG 2000 RCT), only the n (or n+1, in the case of JPEG 2000 RCT) least significant bits are used, since this is sufficient to recover the original Sample. In (#figureSampleDifference), the term `bits` represents `bits_per_raw_sample + 1` for JPEG 2000 RCT or `bits_per_raw_sample` otherwise:{V3}
+Instead of coding the n+1 bits of the Sample Difference with Huffman or Range coding (or n+2 bits, in the case of the Cb and Cr Planes of JPEG 2000 RCT), only the n (or n+1, in the case of the Cb and Cr Planes of JPEG 2000 RCT) least significant bits are used, since this is sufficient to recover the original Sample. In (#figureSampleDifference), the term `bits` represents `plane_bits[ p ]` (see (#bits-per-plane)) of the Plane `p` of the Sample:{V4}
 
 SVGI:!---
 SVGI:![svg](samplediff.svg "coding of the sample difference")
@@ -448,6 +450,30 @@ SVGC:samplediff.svg=$$coder\\_input=((sample\\_difference+2^{bits-1})\\&(2^{bits
 AART:coder_input = ((sample_difference + 2 ^ (bits - 1)) &
 AART:              (2 ^ bits - 1)) - 2 ^ (bits - 1)
 Figure: Description of the coding of the Sample Difference in the bitstream. {#figureSampleDifference}
+
+### Bits per Plane{V4}
+
+`plane_bits[ p ]` is the count of bits used for coding the Samples of the Plane `p` of a Slice. It depends on `remap_count[ p ]`, which is the count of possible Sample values of the Plane `p` of the Slice: as defined in (#remap) if `remap_mode` is not 0, else `1 << bits_per_raw_sample`.{V4}
+
+If `colorspace_type` is 0, `plane_bits[ p ]` is defined as the following:{V4}
+
+```{V4}
+ceil( log2( remap_count[ p ] ) ){V4}
+```{V4}
+
+Else, `rct_offset` is `remap_count[ 0 ]`, and `plane_bits[ p ]` is defined as the following for the Y, Cb, Cr, and transparency Planes:{V4}
+
+```{V4}
+plane_bits[ 0 ] = ceil( log2( max( remap_count[ 0 ], remap_count[ 1 ], {V4}
+                                   remap_count[ 2 ] ) ) ){V4}
+plane_bits[ 1 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 1 ] ) ){V4}
+plane_bits[ 2 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 2 ] ) ){V4}
+plane_bits[ 3 ] = ceil( log2( remap_count[ 3 ] ) ){V4}
+```{V4}
+
+Note: if `remap_mode` is 0, this gives `bits_per_raw_sample` for the Y and transparency Planes and `bits_per_raw_sample + 1` for the Cb and Cr Planes of JPEG 2000 RCT, while all of them use `bits_per_raw_sample + 1` in version 3.{V4}
+
+If `plane_bits[ p ]` is 0, no `sample_difference` is stored for the Plane `p` of the Slice, and all its Samples are 0.{V4}
 
 ### Range Coding Mode
 
