@@ -1193,6 +1193,12 @@ If `coder_type` is 0, then `bits_per_raw_sample` **SHOULD NOT** be > 8.{V3}
 
 Background: At the time of this writing, there is no known implementation of FFV1 bitstream supporting the Golomb Rice algorithm with `bits_per_raw_sample` greater than eight, and range coder is preferred.{V3}
 
+Restrictions:{V4}
+
+If `coder_type` is 0, then `plane_bits[ p ]` (see (#bits-per-plane)) **SHOULD NOT** be > 21.{V4}
+
+Background: At the time of this writing, there are decoders reading the prefix and the `k` least significant bits of a Golomb Rice code (see (#signed-golomb-rice-codes)) in 32 bits, 12 of which are for the prefix, so they do not support `k` > 20, and `k` (see (#scalar-mode)) is never greater than `plane_bits[ p ] - 1`. If `remap_mode` is 0, `plane_bits[ p ]` is > 21 only if `bits_per_raw_sample` is > 20. If `remap_mode` is not 0, `plane_bits[ p ]` depends on `remap_count` (see (#remap)) and is never > 21 in a Slice of 1048576 pixels or less.{V4}
+
 ### `state_transition_delta`
 
 `state_transition_delta` specifies the range coder custom state transition table.
