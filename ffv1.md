@@ -46,9 +46,9 @@ Plane:
 Pixel:
 : The smallest addressable representation of a color in a Frame. It is composed of one or more Samples.
 
-MacroPixel:
-: The smallest rectangle able to tile the Frame aligned to the left and top borders.
-For example in a 4:2:0 Frame A MacroPixel contains 2x2 luma samples 1 Cb and 1 Cr sample.
+MacroPixel:{V4}
+: The smallest rectangle able to tile the Frame aligned to the left and top borders.{V4}
+For example, in a 4:2:0 Frame, a MacroPixel contains 2x2 luma Samples, 1 Cb Sample, and 1 Cr Sample.{V4}
 
 MSB:
 : Most Significant Bit, the bit that can cause the largest change in magnitude of the symbol.
@@ -69,7 +69,8 @@ TBA:{V4}
 
 ### Pseudocode
 
-The FFV1 bitstream is described in this document using pseudocode. Note that the pseudocode is used to illustrate the structure of FFV1 and is not intended to specify any particular implementation. The pseudocode used is based upon the C programming language [@!ISO.9899.2018] and uses its `if/else`, `while`, and `for` keywords as well as functions defined within this document.
+The FFV1 bitstream is described in this document using pseudocode. Note that the pseudocode is used to illustrate the structure of FFV1 and is not intended to specify any particular implementation. The pseudocode used is based upon the C programming language [@!ISO.9899.2018] and uses its `if/else`, `while`, and `for` keywords as well as functions defined within this document.{V3}
+The FFV1 bitstream is described in this document using pseudocode. Note that the pseudocode is used to illustrate the structure of FFV1 and is not intended to specify any particular implementation. The pseudocode used is based upon the C programming language [@!ISO.9899.2018] and uses its `if/else`, `while`, `for`, and `break` keywords as well as functions defined within this document.{V4}
 
 In some instances, pseudocode is presented in a two-column format such as shown in [@figurePseudoCode]. In this form, the `type` column provides a symbol as defined in [@tablePseudoCodeSymbols] that defines the storage of the data referenced in that same line of pseudocode.
 
@@ -333,16 +334,16 @@ For each Plane of each Slice, a Quantization Table Set is selected from an index
 - For Y Plane, `quant_table_set_index[ 0 ]` index is used.
 - For Cb and Cr Planes, `quant_table_set_index[ 1 ]` index is used.
 - For extra Plane, `quant_table_set_index[ (version <= 3 || chroma_planes) ? 2 : 1 ]` index is used.
+- For Bayer (`colorspace_type` equal to 2), `quant_table_set_index[ 0 ]` is used for the Y Plane, `quant_table_set_index[ 1 ]` for the Cb and Cr Planes, and `quant_table_set_index[ 2 ]` for the Gd Plane (see (#bayer)).{V4}
 
 Background: in the first implementations of the FFV1 bitstream, the index for Cb and Cr Planes was stored even if it was not used (`chroma_planes` set to 0), this index is kept for `version <= 3` in order to keep compatibility with FFV1 bitstreams in the wild.
 
 ## Remapping {V4}
 
-FFV1 v4 supports remapping samples, this is especially helpfull for floating point values.       {V4}
-This allows mapping 16,32 or 64bit floating point values into 16bit integers for each slice      {V4}
-as long as each slice is 65536 samples or smaller.                                               {V4}
-But it can also be used when some bits are always 0 or 1 to transform discontinuous sample ranges{V4}
-into continuous ones.                                                                            {V4}
+FFV1 v4 supports remapping Samples, which is especially helpful for floating point values.{V4}
+For each Plane of each Slice, the list of the Sample values that may occur is stored in the bitstream (see (#remap)), and each Sample is coded as its index in this list instead of its value.{V4}
+This allows coding, for example, 32-bit floating point values with fewer bits than their storage size, as long as the count of distinct values in a Plane of a Slice is low enough.{V4}
+It can also be used when some bits are always 0 or 1, in order to transform discontinuous Sample ranges into continuous ones.{V4}
 
 ## Color Spaces
 
@@ -393,7 +394,17 @@ AART:r = Cr + g
 AART:b = Cb + g
 Figure: Description of the transformation of pixels from coded, modified YCbCr color space to RGB color space. {#figureYcbcrRgb}
 
-Cb and Cr are positively offset by `1 << bits_per_raw_sample` after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.
+Cb and Cr are positively offset by `1 << bits_per_raw_sample` after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V3}
+Cb and Cr are positively offset by `rct_offset` (see (#bits-per-plane)) after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V4}
+
+The weights of Cb and Cr in the computation of Y are indicated for each Slice by `slice_rct_by_coef` and `slice_rct_ry_coef` (see (#slice-rct-by-coef) and (#slice-rct-ry-coef)), so the formulae above are generalized as follows:{V4}
+
+```{V4}
+Y = g + ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+g = Y - ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+```{V4}
+
+With `slice_rct_by_coef` and `slice_rct_ry_coef` both equal to 1, these formulae are identical to the formulae above. The same generalization applies to the formulae used in case of exception (see (#rgb-exception)), with `b` in place of `g`.{V4}
 
 When FFV1 uses the JPEG 2000 RCT, the horizontal Lines are interleaved to improve caching efficiency since it is most likely that the JPEG 2000 RCT will immediately be converted to RGB during decoding. The interleaved coding order is also Y, then Cb, then Cr, and then, if used, transparency.
 
@@ -437,9 +448,51 @@ Figure: Description of the transformation of pixels from coded, modified YCbCr c
 
 Background: At the time of this writing, in all known implementations of the FFV1 bitstream, when `bits_per_raw_sample` was between 9 and 15 inclusive and `extra_plane` was 0, Green Blue Red (GBR) Planes were used as Blue Green Red (BGR) Planes during both encoding and decoding. Meanwhile, 16-bit JPEG 2000 RCT was implemented without this issue in one implementation and validated by one conformance checker. Methods to address this exception for the transform are under consideration for the next version of the FFV1 bitstream.
 
+### Bayer{V4}
+
+This color space codes the Samples of a color filter array image, in which each pixel has a single color component, red, green, or blue, laid out according to a Bayer pattern indicated by `bayer_order` (see (#bayer-order)).{V4}
+
+This color space requires 4 Planes, computed from the MacroPixels of 2x2 pixels. [@figureBayerRggb] depicts a MacroPixel with the RGGB pattern (`bayer_order` equal to 0), where `R` is the red Sample, `Gr` is the green Sample on the same row as `R`, `Gb` is the green Sample on the same row as `B`, and `B` is the blue Sample.{V4}
+
+```{V4}
++----+----+{V4}
+| R  | Gr |{V4}
++----+----+{V4}
+| Gb | B  |{V4}
++----+----+{V4}
+```{V4}
+Figure: A depiction of a MacroPixel with the RGGB Bayer pattern. {#figureBayerRggb}{V4}
+
+Each MacroPixel is coded as one Sample in each of the 4 Planes, Y, Gd, Cb, and Cr, which are computed with a reversible pixel transformation derived from [@?Bayer-RCT], using the `slice_rct_by_coef` and `slice_rct_ry_coef` weights (see (#slice-rct-by-coef) and (#slice-rct-ry-coef)):{V4}
+
+```{V4}
+Gd = Gr - Gb{V4}
+Gm = Gb + ( Gd >> 1 ){V4}
+Cb = B - Gm{V4}
+Cr = R - Gm{V4}
+Y  = Gm + ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+```{V4}
+Figure: Description of the transformation of pixels from Bayer pattern to coded Planes. {#figureBayerToPlanes}{V4}
+
+```{V4}
+Gm = Y - ( ( slice_rct_by_coef * Cb + slice_rct_ry_coef * Cr ) >> 2 ){V4}
+B  = Cb + Gm{V4}
+R  = Cr + Gm{V4}
+Gb = Gm - ( Gd >> 1 ){V4}
+Gr = Gb + Gd{V4}
+```{V4}
+Figure: Description of the transformation of pixels from coded Planes to Bayer pattern. {#figurePlanesToBayer}{V4}
+
+Gd, Cb, and Cr are positively offset by `rct_offset` (see (#bits-per-plane)) after the transformation from the Bayer pattern to the coded Planes, and they are negatively offset by the same value before the transformation from the coded Planes to the Bayer pattern in order to have only nonnegative values.{V4}
+
+The Lines are interleaved: for each row of MacroPixels from top to bottom, each Plane is coded in the order Y, Gd, Cb, and then Cr, and for each Plane, each Sample is coded from left to right.{V4}
+
+`frame_pixel_width` and `frame_pixel_height` **MUST** be multiples of 2.{V4}
+
 ## Coding of the Sample Difference
 
-Instead of coding the n+1 bits of the Sample Difference with Huffman or Range coding (or n+2 bits, in the case of JPEG 2000 RCT), only the n (or n+1, in the case of JPEG 2000 RCT) least significant bits are used, since this is sufficient to recover the original Sample. In (#figureSampleDifference), the term `bits` represents `bits_per_raw_sample + 1` for JPEG 2000 RCT or `bits_per_raw_sample` otherwise:
+Instead of coding the n+1 bits of the Sample Difference with Huffman or Range coding (or n+2 bits, in the case of JPEG 2000 RCT), only the n (or n+1, in the case of JPEG 2000 RCT) least significant bits are used, since this is sufficient to recover the original Sample. In (#figureSampleDifference), the term `bits` represents `bits_per_raw_sample + 1` for JPEG 2000 RCT or `bits_per_raw_sample` otherwise:{V3}
+Instead of coding the n+1 bits of the Sample Difference with Huffman or Range coding (or n+2 bits, in the case of the Cb and Cr Planes of JPEG 2000 RCT), only the n (or n+1, in the case of the Cb and Cr Planes of JPEG 2000 RCT) least significant bits are used, since this is sufficient to recover the original Sample. In (#figureSampleDifference), the term `bits` represents `plane_bits[ p ]` (see (#bits-per-plane)) of the Plane `p` of the Sample:{V4}
 
 SVGI:!---
 SVGI:![svg](samplediff.svg "coding of the sample difference")
@@ -448,6 +501,32 @@ SVGC:samplediff.svg=$$coder\\_input=((sample\\_difference+2^{bits-1})\\&(2^{bits
 AART:coder_input = ((sample_difference + 2 ^ (bits - 1)) &
 AART:              (2 ^ bits - 1)) - 2 ^ (bits - 1)
 Figure: Description of the coding of the Sample Difference in the bitstream. {#figureSampleDifference}
+
+### Bits per Plane{V4}
+
+`plane_bits[ p ]` is the count of bits used for coding the Samples of the Plane `p` of a Slice. It depends on `remap_count[ p ]`, which is the count of possible Sample values of the Plane `p` of the Slice: as defined in (#remap) if `remap_mode` is not 0, else `1 << bits_per_raw_sample`.{V4}
+
+If `colorspace_type` is 0, `plane_bits[ p ]` is defined as the following:{V4}
+
+```{V4}
+ceil( log2( remap_count[ p ] ) ){V4}
+```{V4}
+
+Else, if `colorspace_type` is 1, `rct_offset` is `remap_count[ 0 ]`, and `plane_bits[ p ]` is defined as the following for the Y, Cb, Cr, and transparency Planes:{V4}
+
+```{V4}
+plane_bits[ 0 ] = ceil( log2( max( remap_count[ 0 ], remap_count[ 1 ], {V4}
+                                   remap_count[ 2 ] ) ) ){V4}
+plane_bits[ 1 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 1 ] ) ){V4}
+plane_bits[ 2 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 2 ] ) ){V4}
+plane_bits[ 3 ] = ceil( log2( remap_count[ 3 ] ) ){V4}
+```{V4}
+
+Note: if `remap_mode` is 0, this gives `bits_per_raw_sample` for the Y and transparency Planes and `bits_per_raw_sample + 1` for the Cb and Cr Planes of JPEG 2000 RCT, while all of them use `bits_per_raw_sample + 1` in version 3.{V4}
+
+Else (`colorspace_type` is 2), `rct_offset` is `1 << bits_per_raw_sample`, `plane_bits[ 0 ]` is `bits_per_raw_sample` for the Y Plane, and `plane_bits[ p ]` is `bits_per_raw_sample + 1` for the Gd, Cb, and Cr Planes.{V4}
+
+If `plane_bits[ p ]` is 0, no `sample_difference` is stored for the Plane `p` of the Slice, and all its Samples are 0.{V4}
 
 ### Range Coding Mode
 
@@ -621,6 +700,7 @@ The above describes the range decoding. Encoding is defined as any process that 
 There are three places where range coder termination is needed in FFV1.
 The first is in the `Configuration Record`, which in this case the size of the range coded bytestream is known and handled as `Closed mode`.
 The second is the switch from the `Slice Header`, which is range coded to Golomb-coded Slices as `Sentinel mode`.
+If `remap_mode` is not 0, this switch is after the last `Remap` of the Slice (see (#remap)), which is range coded.{V4}
 The third is the end of range-coded Slices, which need to terminate before the CRC at their end. This can be handled as `Sentinel mode` or as `Closed mode` if the CRC position has been determined.
 
 #### Range Non Binary Values
@@ -1065,6 +1145,9 @@ Parameters( ) {                                               |
     log2_h_chroma_subsample                                   | ur
     log2_v_chroma_subsample                                   | ur
     extra_plane                                               | br
+    if (colorspace_type == 2) {                               |{V4}
+        bayer_order                                           | ur{V4}
+    }                                                         |{V4}
     if (version >= 3) {                                       |
         num_h_slices - 1                                      | ur
         num_v_slices - 1                                      | ur
@@ -1178,10 +1261,13 @@ If `state_transition_delta` is not present in the FFV1 bitstream, all range code
 |-------|:------------------------|:------------------------|:------------------------|:------------------------|
 | 0     | YCbCr                   | None                    | Transparency            | Plane then Line         |
 | 1     | RGB                     | JPEG 2000 RCT           | Transparency            | Line then Plane         |
+| 2     | Bayer                   | Bayer RCT               | reserved for future use | Line then Plane         |{V4}
 | Other | reserved for future use | reserved for future use | reserved for future use | reserved for future use |
 Table: The definitions for `colorspace_type` values. {#tableColorspaceType}
 
 FFV1 bitstreams with `colorspace_type == 1 && (chroma_planes != 1 || log2_h_chroma_subsample != 0 || log2_v_chroma_subsample != 0)` are not part of this specification.
+
+FFV1 bitstreams with `colorspace_type == 2 && (chroma_planes != 1 || log2_h_chroma_subsample != 0 || log2_v_chroma_subsample != 0 || extra_plane != 0 || remap_mode != 0)` are not part of this specification.{V4}
 
 ### `chroma_planes`
 
@@ -1223,6 +1309,16 @@ Decoders **SHOULD** accept and interpret `bits_per_raw_sample = 0` as 8.
 | 0     | extra Plane is not present |
 | 1     | extra Plane is present     |
 Table: The definitions for `extra_plane` values. {#tableExtraPlane}
+
+### `bayer_order`{V4}
+
+`bayer_order` indicates the Bayer pattern of the color filter array (see (#bayer)).{V4}
+
+|value  | Bayer pattern                                     |{V4}
+|-------|:--------------------------------------------------|{V4}
+| 0     | RGGB (red, green, then green, blue)               |{V4}
+| Other | reserved for future use                           |{V4}
+Table: The definitions for `bayer_order` values. {#tableBayerOrder}{V4}
 
 ### `num_h_slices`
 
@@ -1493,6 +1589,10 @@ SliceHeader( ) {                                              |
     if (version >= 4) {                                       |   {V4}
         reset_contexts                                        | br{V4}
         slice_coding_mode                                     | ur{V4}
+        if (slice_coding_mode != 1 && colorspace_type != 0) { |   {V4}
+            slice_rct_by_coef                                 | ur{V4}
+            slice_rct_ry_coef                                 | ur{V4}
+        }                                                     |   {V4}
         remap_mode                                            | ur{V4}
     }                                                         |   {V4}
 }                                                             |
@@ -1529,6 +1629,7 @@ Inferred to be 1 if not present.
 ```
 1 + ( ( chroma_planes || version <= 3 ) ? 1 : 0 )
     + ( extra_plane ? 1 : 0 )
+    + ( colorspace_type == 2 ? 1 : 0 ){V4}
 ```
 
 ### `quant_table_set_index`
@@ -1595,24 +1696,44 @@ Inferred to be 0 if not present.{V4}
 | Other | reserved for future use      |{V4}
 Table: The definitions for `slice_coding_mode` values. {#tableSliceCodingMode}
 
+### `slice_rct_by_coef`{V4}
+
+`slice_rct_by_coef` indicates the weight of Cb in the computation of Y in the reversible pixel transformation (see (#rgb) and (#bayer)).{V4}
+
+Inferred to be 1 if not present.{V4}
+
+### `slice_rct_ry_coef`{V4}
+
+`slice_rct_ry_coef` indicates the weight of Cr in the computation of Y in the reversible pixel transformation (see (#rgb) and (#bayer)).{V4}
+
+Inferred to be 1 if not present.{V4}
+
+`slice_rct_by_coef + slice_rct_ry_coef` **MUST** be less than or equal to 4.{V4}
+
 ### `remap_mode`{V4}
 
-`remap_mode` indicates the use of sample value remapping {V4}
+`remap_mode` indicates the use of Sample value remapping (see (#remapping)).{V4}
+
 Inferred to be 0 if not present.{V4}
 
-|value  | remap_mode                            |{V4}
-|-------|:--------------------------------------|{V4}
-| 0     | remap is not used                     |{V4}
-| 1     | dual RLE coded remap                  |{V4}
-| 2     | dual RLE coded remap with fliped bits |{V4}
-| Other | reserved for future use               |{V4}
-Table: The definitions for `remap mode` values. {#tableRemapMode}
+|value  | remap_mode                                 |{V4}
+|-------|:-------------------------------------------|{V4}
+| 0     | remap is not used                          |{V4}
+| 1     | dual RLE coded remap                       |{V4}
+| 2     | dual RLE coded remap with flipped bits     |{V4}
+| Other | reserved for future use                    |{V4}
+Table: The definitions for `remap_mode` values. {#tableRemapMode}{V4}
+
+`remap_mode` **MUST** be 0 if `flt` is 0.{V4}
+
+`remap_mode` **MUST NOT** be 0 if `bits_per_raw_sample` is 32.{V4}
 
 ## Slice Content
 
 A `Slice Content` contains all Line elements part of the `Slice`.
 
-Depending on the configuration, Line elements are ordered by Plane then by row (YCbCr) or by row then by Plane (RGB).
+Depending on the configuration, Line elements are ordered by Plane then by row (YCbCr) or by row then by Plane (RGB).{V3}
+Depending on the configuration, Line elements are ordered by Plane then by row (YCbCr) or by row then by Plane (RGB and Bayer).{V4}
 
 ```c
 pseudocode                                                    | type
@@ -1620,8 +1741,7 @@ pseudocode                                                    | type
 SliceContent( ) {                                             |
     if (remap_mode) {                                         | {V4}
         for (p = 0; p < primary_color_count; p++) {           | {V4}
-            mul_count                                         | ur {V4}
-            Remap(p)                                          | {V4}
+            Remap( p )                                        | {V4}
         }                                                     | {V4}
     }                                                         | {V4}
     if (colorspace_type == 0) {                               |
@@ -1636,6 +1756,12 @@ SliceContent( ) {                                             |
                 Line( p, y )                                  |
             }                                                 |
         }                                                     |
+    } else if (colorspace_type == 2) {                        |{V4}
+        for (y = 0; y < slice_pixel_height / 2; y++) {        |{V4}
+            for (p = 0; p < 4; p++) {                         |{V4}
+                Line( p, y )                                  |{V4}
+            }                                                 |{V4}
+        }                                                     |{V4}
     }                                                         |
 }                                                             |
 ```
@@ -1673,9 +1799,22 @@ slice_pixel_y´ is slice_pixel_y but with slice_y replaced by slice_y + slice_he
 
 ```
 floor( slice_y * frame_pixel_height / num_v_slices ) {V3}
-floor( slice_y * frame_macropixel_height / num_v_slices + 0.5 ) * macropixel_height {V4}
-the value is limited by frame_pixel_height {V4}
+min( floor( slice_y * frame_macropixel_height / num_v_slices + 0.5 ) {V4}
+     * macropixel_height, frame_pixel_height ) {V4}
 ```
+
+`macropixel_height` is the height in pixels of a MacroPixel. It is defined as the following:{V4}
+
+```{V4}
+colorspace_type == 2 ? max( 2, 1 << log2_v_chroma_subsample ){V4}
+                     : 1 << log2_v_chroma_subsample{V4}
+```{V4}
+
+`frame_macropixel_height` is the height of the Frame in MacroPixels. It is defined as the following:{V4}
+
+```{V4}
+ceil( frame_pixel_height / macropixel_height ){V4}
+```{V4}
 
 ## Line
 
@@ -1693,6 +1832,10 @@ Line( p, y ) {                                                |
         for (x = 0; x < slice_pixel_width; x++) {             |
             sample_difference[ p ][ y ][ x ]                  | sd
         }                                                     |
+    } else if (colorspace_type == 2) {                        |{V4}
+        for (x = 0; x < slice_pixel_width / 2; x++) {         |{V4}
+            sample_difference[ p ][ y ][ x ]                  | sd{V4}
+        }                                                     |{V4}
     }                                                         |
 }                                                             |
 ```
@@ -1722,37 +1865,139 @@ slice_pixel_x´ is slice_pixel_x but with slice_x replaced by slice_x + slice_wi
 
 ```
 floor( slice_x * frame_pixel_width / num_h_slices ) {V3}
-floor( slice_x * frame_macropixel_width / num_h_slices + 0.5 ) * macropixel_width {V4}
-the value is limited by frame_pixel_width {V4}
+min( floor( slice_x * frame_macropixel_width / num_h_slices + 0.5 ) {V4}
+     * macropixel_width, frame_pixel_width ) {V4}
 ```
+
+`macropixel_width` is the width in pixels of a MacroPixel. It is defined as the following:{V4}
+
+```{V4}
+colorspace_type == 2 ? max( 2, 1 << log2_h_chroma_subsample ){V4}
+                     : 1 << log2_h_chroma_subsample{V4}
+```{V4}
+
+`frame_macropixel_width` is the width of the Frame in MacroPixels. It is defined as the following:{V4}
+
+```{V4}
+ceil( frame_pixel_width / macropixel_width ){V4}
+```{V4}
 
 ### `sample_difference`
 
 `sample_difference[ p ][ y ][ x ]` is the Sample Difference for Sample at Plane `p`, y position `y`, and x position `x`. The Sample value is computed based on median predictor and context described in (#samples).
 
-## `Remap`                                                                              {V4}
-                                                                                        {V4}
-Each remap table has 1 << `bits_per_raw_sample` entries. They are coded using a         {V4}
-Dual RLE coder. It uses unsigned `get_symbol()`, the initial range coder state is       {V4}
-128 for each context and slice. Runs of 0 and runs of 1 use 2 separate sets of          {V4}
-contexts and one bit to keep track which is the current state. The initial state is the 0 run. {V4}
-The state switches each time when a run of length 0 has been encountered.               {V4}
-"1" elements represent samples which possibly occur, "0" which do not occur.            {V4}
-Each run steps are multiplied by the current multipler. When this multipler is >1 then  {V4}
-for each "1" entry a fine tuning value is stored as a signed  `get_symbol()`            {V4}
-                                                                                        {V4}
-Note, float values with their sign bit = 0 have their other bits flipped                {V4}
-in remap_mode 2. That arranges values with similar exponents closer together.           {V4}
-                                                                                        {V4}
+## `Remap`{V4}
 
-### `mul_count`                                                                         {V4}
-                                                                                        {V4}
-mul_count specifies the number of equal sized segments used for coding                  {V4}
-this Remap table. a mul_count of 0 indicates that a single multiplier of 1 is used.     {V4}
-multipliers are stored as unsigned range coded values when their segment is used        {V4}
-for the first time after a "1" entry in the Remap table. That means segments that are   {V4}
-not used have no multiplier.                                                            {V4}
+A `Remap` stores the Remap table of the Plane `p` of the Slice, `remap_table[ p ]`, which is the list of the Sample values that may occur in this Plane, and its count of elements `remap_count[ p ]`.{V4}
 
+Each of the `1 << bits_per_raw_sample` possible values is considered in increasing order of its coded representation and is either present ("1") or absent ("0") in the list.{V4}
+This presence information is coded with a dual run-length coder: `lu` keeps track of the current kind of run, starting with runs of "0" elements, and it switches each time a run of length 0 is encountered.{V4}
+With a multiplier of 1, a run of "0" elements is followed by one "1" element, and a run of "1" elements is followed by one "0" element.{V4}
+When multipliers are used (`mul_count` greater than 0), run lengths are multiplied by the current multiplier and, if this multiplier is greater than 1, a fine tuning value `remap_delta` is stored for each "1" element.{V4}
+
+```c{V4}
+pseudocode                                                    | type{V4}
+--------------------------------------------------------------|-----{V4}
+Remap( p ) {                                                  |{V4}
+    mul_count                                                 | ur{V4}
+    for (k = 0; k < mul_count; k++) {                         |{V4}
+        mul_is_coded[ k ] = 0                                 |{V4}
+    }                                                         |{V4}
+    mul[ mul_count ] = 1                                      |{V4}
+    mul_is_coded[ mul_count ] = 1                             |{V4}
+    remap_count[ p ] = 0                                      |{V4}
+    lu = 0                                                    |{V4}
+    current_mul = 1                                           |{V4}
+    i = 0                                                     |{V4}
+    while (i <= remap_end) {                                  |{V4}
+        remap_run                                             | ur{V4}
+        if (lu == 0) {                                        |{V4}
+            i += remap_run * current_mul                      |{V4}
+            count = 1                                         |{V4}
+        } else {                                              |{V4}
+            count = remap_run                                 |{V4}
+        }                                                     |{V4}
+        while (count > 0) {                                   |{V4}
+            if (current_mul > 1) {                            |{V4}
+                remap_delta                                   | sr{V4}
+                i += current_mul - 1 + remap_delta            |{V4}
+            }                                                 |{V4}
+            if (i > remap_end) {                              |{V4}
+                break                                         |{V4}
+            }                                                 |{V4}
+            remap_table[ p ][ remap_count[ p ] ] = \          |{V4}
+                remap_value( i )                              |{V4}
+            remap_count[ p ]++                                |{V4}
+            i++                                               |{V4}
+            m = ( i * mul_count ) >> 32                       |{V4}
+            if (!mul_is_coded[ m ]) {                         |{V4}
+                mul[ m ]                                      | ur{V4}
+                mul_is_coded[ m ] = 1                         |{V4}
+            }                                                 |{V4}
+            current_mul = mul[ m ]                            |{V4}
+            count--                                           |{V4}
+        }                                                     |{V4}
+        if (lu == 1) {                                        |{V4}
+            i += current_mul                                  |{V4}
+        }                                                     |{V4}
+        if (remap_run == 0) {                                 |{V4}
+            lu = 1 - lu                                       |{V4}
+        }                                                     |{V4}
+    }                                                         |{V4}
+}                                                             |{V4}
+```{V4}
+
+`mul_count` has its own initial states, all set to 128.{V4}
+After `mul_count`, all the other range coded symbols of the `Remap` use the following sets of states, all initially set to 128: one set for `remap_run` when `lu` is 0, one set for `remap_run` when `lu` is 1, one set for `remap_delta` when `lu` is 0, one set for `remap_delta` when `lu` is 1, and one set for `mul`.{V4}
+These states are set to their initial values at the beginning of each `Remap`.{V4}
+
+`remap_end` is defined as the following:{V4}
+
+```{V4}
+( 1 << bits_per_raw_sample ) - 1{V4}
+```{V4}
+
+`remap_value( i )` is defined as the following:{V4}
+
+```{V4}
+remap_mode == 2 && i < ( 1 << ( bits_per_raw_sample - 1 ) ){V4}
+    ? ( 1 << ( bits_per_raw_sample - 1 ) ) - 1 - i{V4}
+    : i{V4}
+```{V4}
+
+Note: in `remap_mode` 2, floating point values with their sign bit equal to 0 have their other bits flipped. That arranges values with similar exponents closer together.{V4}
+
+`remap_count[ p ]` **MUST** be greater than 0, and it **MUST** be less than or equal to the count of Samples of the Plane `p` in the Slice.{V4}
+
+The Sample values stored in the Plane `p` of the Slice are indexes in `remap_table[ p ]` and **MUST** be less than `remap_count[ p ]`. The actual Sample value is `remap_table[ p ][ index ]`, and the mapping is applied after the inverse of the pixel transformation, if any: with `colorspace_type` equal to 1, `remap_table[ 0 ]`, `remap_table[ 1 ]`, `remap_table[ 2 ]`, and `remap_table[ 3 ]` are used respectively for `g` (or `b` in the case of the exception described in (#rgb-exception)), `b` (or `g`), `r`, and transparency.{V4}
+
+With `coder_type` equal to 0, the switch from the range coder to Golomb Rice (see (#termination)) is after the last `Remap` of the Slice.{V4}
+
+### `mul_count`{V4}
+
+`mul_count` indicates the count of equal-sized segments of the range of the possible values, each one having its own multiplier.{V4}
+A `mul_count` of 0 indicates that a single multiplier of 1 is used.{V4}
+
+`mul_count` **MUST** be less than or equal to 4096.{V4}
+
+Note: the segment index `m` is computed on a 32-bit range whatever the value of `bits_per_raw_sample`.{V4}
+
+### `mul`{V4}
+
+`mul[ m ]` indicates the multiplier used in the segment `m`.{V4}
+It is stored only when a value of this segment is reached for the first time just after a "1" element, so the segments that are not used have no multiplier.{V4}
+
+`mul[ m ]` **MUST** be greater than 0 and less than `1 << 30`.{V4}
+
+### `remap_run`{V4}
+
+`remap_run` indicates the length of the current run of "0" elements (if `lu` is 0) or "1" elements (if `lu` is 1), in units of the current multiplier for runs of "0" elements.{V4}
+
+### `remap_delta`{V4}
+
+`remap_delta` indicates the fine tuning of the position of a "1" element when the current multiplier is greater than 1.{V4}
+
+`remap_delta` **MUST** be greater than `-current_mul` and less than or equal to `floor( current_mul / 2 )`.{V4}
 
 ## Slice Footer
 
