@@ -46,9 +46,9 @@ Plane:
 Pixel:
 : The smallest addressable representation of a color in a Frame. It is composed of one or more Samples.
 
-MacroPixel:
-: The smallest rectangle able to tile the Frame aligned to the left and top borders.
-For example in a 4:2:0 Frame A MacroPixel contains 2x2 luma samples 1 Cb and 1 Cr sample.
+MacroPixel:{V4}
+: The smallest rectangle able to tile the Frame aligned to the left and top borders.{V4}
+For example, in a 4:2:0 Frame, a MacroPixel contains 2x2 luma Samples, 1 Cb Sample, and 1 Cr Sample.{V4}
 
 MSB:
 : Most Significant Bit, the bit that can cause the largest change in magnitude of the symbol.
@@ -1673,9 +1673,21 @@ slice_pixel_y´ is slice_pixel_y but with slice_y replaced by slice_y + slice_he
 
 ```
 floor( slice_y * frame_pixel_height / num_v_slices ) {V3}
-floor( slice_y * frame_macropixel_height / num_v_slices + 0.5 ) * macropixel_height {V4}
-the value is limited by frame_pixel_height {V4}
+min( floor( slice_y * frame_macropixel_height / num_v_slices + 0.5 ) {V4}
+     * macropixel_height, frame_pixel_height ) {V4}
 ```
+
+`macropixel_height` is the height in pixels of a MacroPixel. It is defined as the following:{V4}
+
+```{V4}
+1 << log2_v_chroma_subsample{V4}
+```{V4}
+
+`frame_macropixel_height` is the height of the Frame in MacroPixels. It is defined as the following:{V4}
+
+```{V4}
+ceil( frame_pixel_height / macropixel_height ){V4}
+```{V4}
 
 ## Line
 
@@ -1722,9 +1734,21 @@ slice_pixel_x´ is slice_pixel_x but with slice_x replaced by slice_x + slice_wi
 
 ```
 floor( slice_x * frame_pixel_width / num_h_slices ) {V3}
-floor( slice_x * frame_macropixel_width / num_h_slices + 0.5 ) * macropixel_width {V4}
-the value is limited by frame_pixel_width {V4}
+min( floor( slice_x * frame_macropixel_width / num_h_slices + 0.5 ) {V4}
+     * macropixel_width, frame_pixel_width ) {V4}
 ```
+
+`macropixel_width` is the width in pixels of a MacroPixel. It is defined as the following:{V4}
+
+```{V4}
+1 << log2_h_chroma_subsample{V4}
+```{V4}
+
+`frame_macropixel_width` is the width of the Frame in MacroPixels. It is defined as the following:{V4}
+
+```{V4}
+ceil( frame_pixel_width / macropixel_width ){V4}
+```{V4}
 
 ### `sample_difference`
 
