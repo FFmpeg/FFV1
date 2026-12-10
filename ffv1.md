@@ -1228,11 +1228,17 @@ Table: The definitions for `extra_plane` values. {#tableExtraPlane}
 
 `num_h_slices` indicates the number of horizontal elements of the Slice raster.
 
+`num_h_slices` **MUST NOT** be greater than `frame_pixel_width`, so that no Slice has a width of 0 pixels.{V3}
+`num_h_slices` **MUST NOT** be greater than `frame_macropixel_width`, so that no Slice has a width of 0 pixels.{V4}
+
 Inferred to be 1 if not present.
 
 ### `num_v_slices`
 
 `num_v_slices` indicates the number of vertical elements of the Slice raster.
+
+`num_v_slices` **MUST NOT** be greater than `frame_pixel_height`, so that no Slice has a height of 0 pixels.{V3}
+`num_v_slices` **MUST NOT** be greater than `frame_macropixel_height`, so that no Slice has a height of 0 pixels.{V4}
 
 Inferred to be 1 if not present.
 
