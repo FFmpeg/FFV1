@@ -8,5 +8,6 @@ A line containing `{V3}` is only part of the versions 0, 1 and 3 document, a lin
 Versions 0, 1 and 3 are stable and published as RFC 9043. Version 4 is not stable yet.
 The bitstream syntax and the decoding process of versions 0, 1 and 3 must not change; their document may only be clarified or corrected.
 The reference implementation is the FFV1 codec in FFmpeg (libavcodec/ffv1*).
+A difference between the specification and the reference implementation is an issue; which of the two has to change is decided case by case.
 A `SVGC:` line holds a formula as `filename=LaTeX`; the `AART:` lines with its ASCII-art form must follow it immediately.
 The `SVGI:` lines before a `SVGC:` line hold the Markdown which includes the SVG file of the formula.
