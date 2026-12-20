@@ -378,17 +378,17 @@ JPEG 2000 RCT is a Reversible Color Transform that codes RGB (Red, Green, Blue) 
 SVGI:!---
 SVGI:![svg](rgb1.svg "rgb 1")
 SVGI:!---
-SVGC:rgb1.svg=$$\\\\begin{array}{ccccccc}Cb & = & b - g \\\\\\ Cr & = & r - g \\\\\\ Y & = & g + ( Cb + Cr)>>2 \\\\end{array}$$
+SVGC:rgb1.svg=$$\\\\begin{array}{ccccccc}Cb & = & b - g \\\\\\ Cr & = & r - g \\\\\\ Y & = & g + (( Cb + Cr)>>2) \\\\end{array}$$
 AART:Cb = b - g
 AART:Cr = r - g
-AART:Y = g + (Cb + Cr) >> 2
+AART:Y = g + ((Cb + Cr) >> 2)
 Figure: Description of the transformation of pixels from RGB color space to coded, modified YCbCr color space. {#figureRgbYcbcr}
 
 SVGI:!---
 SVGI:![svg](rgb2.svg "rgb 2")
 SVGI:!---
-SVGC:rgb2.svg=$$\\\\begin{array}{ccccccc}g & = & Y - ( Cb + Cr ) >> 2 \\\\\\ r & = & Cr + g \\\\\\ b & = & Cb + g \\\\end{array}$$
-AART:g = Y - (Cb + Cr) >> 2
+SVGC:rgb2.svg=$$\\\\begin{array}{ccccccc}g & = & Y - (( Cb + Cr ) >> 2) \\\\\\ r & = & Cr + g \\\\\\ b & = & Cb + g \\\\end{array}$$
+AART:g = Y - ((Cb + Cr) >> 2)
 AART:r = Cr + g
 AART:b = Cb + g
 Figure: Description of the transformation of pixels from coded, modified YCbCr color space to RGB color space. {#figureYcbcrRgb}
@@ -420,17 +420,17 @@ If `bits_per_raw_sample` is between 9 and 15 inclusive and `extra_plane` is 0, t
 SVGI:!---
 SVGI:![svg](rgb3.svg "rgb 3")
 SVGI:!---
-SVGC:rgb3.svg=$$\\\\begin{array}{ccccccc}Cb & = & g - b \\\\\\ Cr & = & r - b \\\\\\ Y & = & b + (Cb + Cr)>>2 \\\\end{array}$$
+SVGC:rgb3.svg=$$\\\\begin{array}{ccccccc}Cb & = & g - b \\\\\\ Cr & = & r - b \\\\\\ Y & = & b + ((Cb + Cr)>>2) \\\\end{array}$$
 AART:Cb = g - b
 AART:Cr = r - b
-AART:Y = b + (Cb + Cr) >> 2
+AART:Y = b + ((Cb + Cr) >> 2)
 Figure: Description of the transformation of pixels from RGB color space to coded, modified YCbCr color space (in case of exception). {#figureRgbYcbcrException}
 
 SVGI:!---
 SVGI:![svg](rgb4.svg "rgb 4")
 SVGI:!---
-SVGC:rgb4.svg=$$\\\\begin{array}{ccccccc}b & = & Y - (Cb + Cr)>>2 \\\\\\ r & = & Cr + b \\\\\\ g & = & Cb + b \\\\end{array}$$
-AART:b = Y - (Cb + Cr) >> 2
+SVGC:rgb4.svg=$$\\\\begin{array}{ccccccc}b & = & Y - ((Cb + Cr)>>2) \\\\\\ r & = & Cr + b \\\\\\ g & = & Cb + b \\\\end{array}$$
+AART:b = Y - ((Cb + Cr) >> 2)
 AART:r = Cr + b
 AART:g = Cb + b
 Figure: Description of the transformation of pixels from coded, modified YCbCr color space to RGB color space (in case of exception). {#figureYcbcrRgbException}
