@@ -19,7 +19,7 @@ $(OUTPUT-v4).md: ffv1.md
 %.xml: %.md mmark.version-ok xmlstarlet.version-ok pdfcrop.version-ok
 	bash makesvg
 	mmark "$<" | sed 's|<date year="undated"></date>|<date>undated</date>|g' > "$@"
-	xmlstarlet edit --inplace --insert "/rfc" --type attr -name sortRefs -v "true" "$@"
+	xmlstarlet edit -P --inplace --insert "/rfc" --type attr -name sortRefs -v "true" "$@"
 	bash svg2src "$@"
 
 %.html: %.xml xml2rfc.version-ok
