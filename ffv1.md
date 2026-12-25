@@ -69,7 +69,8 @@ TBA:{V4}
 
 ### Pseudocode
 
-The FFV1 bitstream is described in this document using pseudocode. Note that the pseudocode is used to illustrate the structure of FFV1 and is not intended to specify any particular implementation. The pseudocode used is based upon the C programming language [@!ISO.9899.2018] and uses its `if/else`, `while`, and `for` keywords as well as functions defined within this document.
+The FFV1 bitstream is described in this document using pseudocode. Note that the pseudocode is used to illustrate the structure of FFV1 and is not intended to specify any particular implementation. The pseudocode used is based upon the C programming language [@!ISO.9899.2018] and uses its `if/else`, `while`, and `for` keywords as well as functions defined within this document.{V3}
+The FFV1 bitstream is described in this document using pseudocode. Note that the pseudocode is used to illustrate the structure of FFV1 and is not intended to specify any particular implementation. The pseudocode used is based upon the C programming language [@!ISO.9899.2018] and uses its `if/else`, `while`, `for`, and `break` keywords as well as functions defined within this document.{V4}
 
 In some instances, pseudocode is presented in a two-column format such as shown in [@figurePseudoCode]. In this form, the `type` column provides a symbol as defined in [@tablePseudoCodeSymbols] that defines the storage of the data referenced in that same line of pseudocode.
 
@@ -325,6 +326,8 @@ Figure: Description of the computing of the Context. {#figureContext}
 
 If `context >= 0` then `context` is used, and the difference between the Sample and its predicted value is encoded as is; else `-context` is used, and the difference between the Sample and its predicted value is encoded with a flipped sign.
 
+If `plane_raw_bits[ p ]` (see (#raw-least-significant-bits)) of the Plane `p` of the Sample is greater than 0, each difference `a - b` used as context is replaced by `( a - b + ( 1 << ( plane_raw_bits[ p ] - 1 ) ) ) >> plane_raw_bits[ p ]`, i.e., the differences are divided by `1 << plane_raw_bits[ p ]` and rounded to the nearest integer, halves being rounded up.{V4}
+
 
 ## Quantization Table Set Indexes
 
@@ -338,11 +341,10 @@ Background: in the first implementations of the FFV1 bitstream, the index for Cb
 
 ## Remapping {V4}
 
-FFV1 v4 supports remapping samples, this is especially helpfull for floating point values.       {V4}
-This allows mapping 16,32 or 64bit floating point values into 16bit integers for each slice      {V4}
-as long as each slice is 65536 samples or smaller.                                               {V4}
-But it can also be used when some bits are always 0 or 1 to transform discontinuous sample ranges{V4}
-into continuous ones.                                                                            {V4}
+FFV1 v4 supports remapping Samples, which is especially helpful for floating point values.{V4}
+In a Slice with `remap_mode` not equal to 0, the list of the Sample values that may occur is stored in the bitstream for each Plane (see (#remap)), and each Sample is replaced by its index in this list before the pixel transformation, if any, and the coding.{V4}
+This allows coding, for example, 32-bit floating point values with fewer bits than their storage size, as long as the count of distinct values in a Plane of a Slice is low enough.{V4}
+It can also be used when some bits are always 0 or 1, in order to transform discontinuous Sample ranges into continuous ones.{V4}
 
 ## Color Spaces
 
@@ -393,7 +395,10 @@ AART:r = Cr + g
 AART:b = Cb + g
 Figure: Description of the transformation of pixels from coded, modified YCbCr color space to RGB color space. {#figureYcbcrRgb}
 
-Cb and Cr are positively offset by `1 << bits_per_raw_sample` after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.
+Cb and Cr are positively offset by `1 << bits_per_raw_sample` after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V3}
+Cb and Cr are positively offset by `rct_offset` (see (#bits-per-plane)) after the conversion from RGB to the modified YCbCr, and they are negatively offset by the same value before the conversion from the modified YCbCr to RGB in order to have only nonnegative values after the conversion.{V4}
+
+If the Slice is fully raw without pixel transformation (see (#raw-lsb-count)), the JPEG 2000 RCT is not used in the Slice: the g, b, and r Samples (or b, g, and r in the case of the exception described in (#rgb-exception)) are coded in place of Y, Cb, and Cr, without offset.{V4}
 
 The weights of Cb and Cr in the computation of Y are indicated for each Slice by `slice_rct_by_coef` and `slice_rct_ry_coef` (see (#slice-rct-by-coef) and (#slice-rct-ry-coef)), so the formulae above are generalized as follows:{V4}
 
@@ -455,7 +460,8 @@ Background: At the time of this writing, in all known implementations of the FFV
 
 ## Coding of the Sample Difference
 
-Instead of coding the n+1 bits of the Sample Difference with Huffman or Range coding (or n+2 bits, in the case of JPEG 2000 RCT), only the n (or n+1, in the case of JPEG 2000 RCT) least significant bits are used, since this is sufficient to recover the original Sample. In (#figureSampleDifference), the term `bits` represents `bits_per_raw_sample + 1` for JPEG 2000 RCT or `bits_per_raw_sample` otherwise:
+Instead of coding the n+1 bits of the Sample Difference with Huffman or Range coding (or n+2 bits, in the case of JPEG 2000 RCT), only the n (or n+1, in the case of JPEG 2000 RCT) least significant bits are used, since this is sufficient to recover the original Sample. In (#figureSampleDifference), the term `bits` represents `bits_per_raw_sample + 1` for JPEG 2000 RCT or `bits_per_raw_sample` otherwise:{V3}
+Only the `plane_bits[ p ]` least significant bits of the Sample Difference of a Sample of the Plane `p` (see (#bits-per-plane)) are used, since this is sufficient to recover the original Sample: the Sample is the `plane_bits[ p ]` least significant bits of the sum of the prediction and the decoded difference after undoing any sign flip (see (#context)). In (#figureSampleDifference) and in the Golomb Rice coding (see (#golomb-rice-mode)), the term `bits` represents `plane_bits[ p ]`:{V4}
 
 SVGI:!---
 SVGI:![svg](samplediff.svg "coding of the sample difference")
@@ -464,6 +470,60 @@ SVGC:samplediff.svg=$$coder\\_input=((sample\\_difference+2^{bits-1})\\&(2^{bits
 AART:coder_input = ((sample_difference + 2 ^ (bits - 1)) &
 AART:              (2 ^ bits - 1)) - 2 ^ (bits - 1)
 Figure: Description of the coding of the Sample Difference in the bitstream. {#figureSampleDifference}
+
+### Bits per Plane{V4}
+
+`plane_bits[ p ]` is the count of bits used for coding the Samples of the Plane `p` of a Slice. It depends on `remap_count[ p ]`, which is the count of possible Sample values of the Plane `p` of the Slice: as defined in (#remap) if `remap_mode` is not 0, else `1 << bits_per_raw_sample`.{V4}
+
+If `colorspace_type` is 0, or if the Slice is fully raw without pixel transformation (see (#raw-lsb-count)), `plane_bits[ p ]` is defined as the following:{V4}
+
+```{V4}
+ceil( log2( remap_count[ p ] ) ){V4}
+```{V4}
+
+Else, `rct_offset` is `remap_count[ 0 ]`, and `plane_bits[ p ]` is defined as the following for the Y, Cb, Cr, and, if `extra_plane` is 1, transparency Planes, with `remap_count` in the order of the Remap tables (see (#remap)):{V4}
+
+```{V4}
+plane_bits[ 0 ] = ceil( log2( max( remap_count[ 0 ],{V4}
+                  max( remap_count[ 1 ], remap_count[ 2 ] ) ) ) ){V4}
+plane_bits[ 1 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 1 ] ) ){V4}
+plane_bits[ 2 ] = ceil( log2( remap_count[ 0 ] + remap_count[ 2 ] ) ){V4}
+plane_bits[ 3 ] = ceil( log2( remap_count[ 3 ] ) ){V4}
+```{V4}
+
+Note: if `remap_mode` is 0, this gives `bits_per_raw_sample` for the Y and transparency Planes and `bits_per_raw_sample + 1` for the Cb and Cr Planes of JPEG 2000 RCT, while all of them use `bits_per_raw_sample + 1` in version 3.{V4}
+
+If `plane_bits[ p ]` is 0, no `sample_difference` is stored for the Plane `p` of the Slice, and all its Samples are 0 before the inverse of the pixel transformation, if any, and the remapping, if any.{V4}
+
+### Raw Least Significant Bits{V4}
+
+For each Plane `p` of a Slice, `plane_raw_bits[ p ]` bits of each `coder_input` (see [@figureSampleDifference]), its raw value defined below, are not coded with the method indicated by `coder_type` but are stored in the Raw LSB Block of the Slice (see (#raw-lsb-block)). `plane_raw_bits[ p ]` is defined as the following, with `raw_lsb_count[ p ]` as defined in (#raw-lsb-count):{V4}
+
+```{V4}
+min( raw_lsb_count[ p ], plane_bits[ p ] ){V4}
+```{V4}
+
+If `plane_raw_bits[ p ]` (`n` below) is greater than 0 and lower than `plane_bits[ p ]`, `coder_input`, with the sign flip indicated by the context (see (#context)) already applied, is split into a raw value, stored with `n` bits in the Raw LSB Block, and a coded value, coded in place of `coder_input` with the method indicated by `coder_type`:{V4}
+
+```{V4}
+raw_value   = ( coder_input + ( 1 << ( n - 1 ) ) ) & ( ( 1 << n ) - 1 ){V4}
+coded_value = ( coder_input + ( 1 << ( n - 1 ) ) ) >> n{V4}
+```{V4}
+Figure: Description of the split of the coded Sample Difference with raw least significant bits. {#figureRawLsbSplit}{V4}
+
+The decoder computes `coder_input` from both values, then applies the sign flip indicated by the context (see (#context)):{V4}
+
+```{V4}
+coder_input = ( coded_value << n ) + raw_value - ( 1 << ( n - 1 ) ){V4}
+```{V4}
+
+The coded value is coded as `coder_input` would be, with the same `bits` (see (#figureSampleDifference)): with the Golomb Rice coder type, the `bits` used by `sign_extend` and in the ESC case (see (#golomb-rice-mode)) is `plane_bits[ p ]`, not `plane_bits[ p ] - n`, as the coded value is between `-( 1 << ( plane_bits[ p ] - n - 1 ) )` and `1 << ( plane_bits[ p ] - n - 1 )` inclusive.{V4}
+
+If `plane_raw_bits[ p ]` is equal to `plane_bits[ p ]`, the Plane is fully raw, and the Samples themselves are stored instead of the bits of `coder_input`: the Samples of the Plane are not predicted (see (#median-predictor)), so there is no Sample Difference, no symbol is coded for them and no context is used. The raw value of each Sample is its value itself, after the remapping (see (#remapping)) and the pixel transformation (see (#rgb)), if any, stored with `plane_bits[ p ]` bits.{V4}
+
+With the Golomb Rice coder type, the run mode (see (#run-mode)) applies to the coded values: it is entered when the context is 0 and left as soon as a coded value different from 0 is found. The raw value of each Sample of a run is stored, and its sign flip is indicated by the context of this Sample. The Sample which ends a run, i.e., the first Sample with a coded value different from 0 (see (#golomb-rice-sample-difference-coding)), uses its own context too, for its VLC context state and its sign flip.{V4}
+
+Note: the raw least significant bits are intended for the bits which are in practice noise, which the coders cannot compress. Storing them separately speeds up both encoding and decoding, and the contexts computed without them are more relevant. Storing all bits of all Planes as is bounds the size of the Slice, e.g., for incompressible content. In a fully raw Plane, the prediction would not reduce the size, as a Sample Difference has as many bits as its Sample, so the Samples themselves are stored: they are read without computing the predicted values and independently of each other.{V4}
 
 ### Range Coding Mode
 
@@ -637,7 +697,9 @@ The above describes the range decoding. Encoding is defined as any process that 
 There are three places where range coder termination is needed in FFV1.
 The first is in the `Configuration Record`, which in this case the size of the range coded bytestream is known and handled as `Closed mode`.
 The second is the switch from the `Slice Header`, which is range coded to Golomb-coded Slices as `Sentinel mode`.
-The third is the end of range-coded Slices, which need to terminate before the CRC at their end. This can be handled as `Sentinel mode` or as `Closed mode` if the CRC position has been determined.
+In version 4, this switch is after the `Remap` tables and the `raw_lsb_count` values of the Slice (see (#slice-content)), which are range coded.{V4}
+The third is the end of range-coded Slices, which need to terminate before the CRC at their end. This can be handled as `Sentinel mode` or as `Closed mode` if the CRC position has been determined.{V3}
+The third is the end of the range coded bytestream of range-coded Slices, which need to terminate before the Raw LSB Block (see (#raw-lsb-block)) and the CRC at their end. This is handled as `Sentinel mode`, as the position of this end depends on `raw_lsb_count`, which is range coded.{V4}
 
 #### Range Non Binary Values
 
@@ -848,6 +910,8 @@ Table: Examples of decoded, signed Golomb Rice codes. {#tableGolombExamples}
 #### Run Mode
 
 Run mode is entered when the context is 0 and left as soon as a nonzero difference is found. The Sample Difference is identical to the predicted one. The run and the first different Sample Difference are coded are coded as defined in (#golomb-rice-sample-difference-coding).
+
+With raw least significant bits, the run mode applies to the coded values (see (#raw-least-significant-bits)).{V4}
 
 ##### Run Length Coding
 
@@ -1475,6 +1539,9 @@ Slice( ) {                                                    |
             reserved                                          | u(1)
         }                                                     |
     }                                                         |
+    if (version >= 4) {                                       |{V4}
+        RawLsbBlock( )                                        |{V4}
+    }                                                         |{V4}
     if (version >= 3) {                                       |
         SliceFooter( )                                        |
     }                                                         |
@@ -1637,16 +1704,21 @@ Note: as the weights are not negative and their sum is at most 4, Y is between t
 
 ### `remap_mode`{V4}
 
-`remap_mode` indicates the use of sample value remapping {V4}
+`remap_mode` indicates the use of Sample value remapping (see (#remapping)).{V4}
+
 Inferred to be 0 if not present.{V4}
 
-|value  | remap_mode                            |{V4}
-|-------|:--------------------------------------|{V4}
-| 0     | remap is not used                     |{V4}
-| 1     | dual RLE coded remap                  |{V4}
-| 2     | dual RLE coded remap with fliped bits |{V4}
-| Other | reserved for future use               |{V4}
-Table: The definitions for `remap mode` values. {#tableRemapMode}
+|value  | remap_mode                                 |{V4}
+|-------|:-------------------------------------------|{V4}
+| 0     | remap is not used                          |{V4}
+| 1     | dual RLE coded remap                       |{V4}
+| 2     | dual RLE coded remap with flipped bits     |{V4}
+| Other | reserved for future use                    |{V4}
+Table: The definitions for `remap_mode` values. {#tableRemapMode}{V4}
+
+`remap_mode` **MUST** be 0 if `flt` is 0.{V4}
+
+`remap_mode` **MUST NOT** be 0 if `bits_per_raw_sample` is greater than 16.{V4}
 
 ## Slice Content
 
@@ -1660,8 +1732,12 @@ pseudocode                                                    | type
 SliceContent( ) {                                             |
     if (remap_mode) {                                         | {V4}
         for (p = 0; p < primary_color_count; p++) {           | {V4}
-            mul_count                                         | ur {V4}
-            Remap(p)                                          | {V4}
+            Remap( p )                                        | {V4}
+        }                                                     | {V4}
+    }                                                         | {V4}
+    if (version >= 4) {                                       | {V4}
+        for (p = 0; p < coded_plane_count; p++) {             | {V4}
+            raw_lsb_count[ p ]                                | ur {V4}
         }                                                     | {V4}
     }                                                         | {V4}
     if (colorspace_type == 0) {                               |
@@ -1679,6 +1755,24 @@ SliceContent( ) {                                             |
     }                                                         |
 }                                                             |
 ```
+
+### `raw_lsb_count`{V4}
+
+`raw_lsb_count[ p ]` indicates the count of bits of the raw value of each Sample of the Plane `p` of the Slice, stored in the Raw LSB Block (see (#raw-least-significant-bits)). A value greater than or equal to `plane_bits[ p ]` indicates that the Plane is fully raw: its Samples themselves are stored as is.{V4}
+
+`ceil( log2( remap_count[ p ] ) )` is the count of bits of the Samples of the Plane `p` before the pixel transformation (see (#bits-per-plane)). If `colorspace_type` is not 0 and `raw_lsb_count[ p ]` is greater than or equal to this count for each Plane `p` of the Slice, the Slice is fully raw without pixel transformation: the JPEG 2000 RCT (see (#rgb)) is not used in the Slice, and `plane_bits[ p ]` is computed as if `colorspace_type` is 0, so that all Planes are fully raw and the size of the Raw LSB Block is `plane_bits[ p ]` bits per Sample, rounded up to a count of bytes.{V4}
+
+`raw_lsb_count` has one set of initial states, all set to 128 once at the beginning of each `Slice Content`: the states are not reset between its values. `raw_lsb_count` is after the `Remap` tables because the meaning of its values depends on `plane_bits`.{V4}
+
+`raw_lsb_count[ p ]` **MUST** be less than or equal to 32.{V4}
+
+### `coded_plane_count`{V4}
+
+`coded_plane_count` is the count of coded Planes of a Slice. Each coded Plane has its own `raw_lsb_count` value, whatever the count of `Remap` tables of the Slice. It is defined as the following:{V4}
+
+```{V4}
+primary_color_count{V4}
+```{V4}
 
 ### `primary_color_count`
 
@@ -1739,6 +1833,7 @@ A `Line` is a list of the Sample Differences (relative to the predictor) of prim
 pseudocode                                                    | type
 --------------------------------------------------------------|-----
 Line( p, y ) {                                                |
+    if (plane_raw_bits[ p ] < plane_bits[ p ]) {              |{V4}
     if (colorspace_type == 0) {                               |
         for (x = 0; x < plane_pixel_width[ p ]; x++) {        |
             sample_difference[ p ][ y ][ x ]                  | sd
@@ -1748,6 +1843,7 @@ Line( p, y ) {                                                |
             sample_difference[ p ][ y ][ x ]                  | sd
         }                                                     |
     }                                                         |
+    }                                                         |{V4}
 }                                                             |
 ```
 
@@ -1798,29 +1894,151 @@ ceil( frame_pixel_width / macropixel_width ){V4}
 
 `sample_difference[ p ][ y ][ x ]` is the Sample Difference for Sample at Plane `p`, y position `y`, and x position `x`. The Sample value is computed based on median predictor and context described in (#samples).
 
-## `Remap`                                                                              {V4}
-                                                                                        {V4}
-Each remap table has 1 << `bits_per_raw_sample` entries. They are coded using a         {V4}
-Dual RLE coder. It uses unsigned `get_symbol()`, the initial range coder state is       {V4}
-128 for each context and slice. Runs of 0 and runs of 1 use 2 separate sets of          {V4}
-contexts and one bit to keep track which is the current state. The initial state is the 0 run. {V4}
-The state switches each time when a run of length 0 has been encountered.               {V4}
-"1" elements represent samples which possibly occur, "0" which do not occur.            {V4}
-Each run steps are multiplied by the current multipler. When this multipler is >1 then  {V4}
-for each "1" entry a fine tuning value is stored as a signed  `get_symbol()`            {V4}
-                                                                                        {V4}
-Note, float values with their sign bit = 0 have their other bits flipped                {V4}
-in remap_mode 2. That arranges values with similar exponents closer together.           {V4}
-                                                                                        {V4}
+It is not present if `plane_raw_bits[ p ]` is equal to `plane_bits[ p ]`, i.e., if `plane_bits[ p ]` is 0 (see (#bits-per-plane)) or if the Plane is fully raw (see (#raw-least-significant-bits)). If `plane_raw_bits[ p ]` is greater than 0, the symbol contains only the coded value of the Sample Difference.{V4}
 
-### `mul_count`                                                                         {V4}
-                                                                                        {V4}
-mul_count specifies the number of equal sized segments used for coding                  {V4}
-this Remap table. a mul_count of 0 indicates that a single multiplier of 1 is used.     {V4}
-multipliers are stored as unsigned range coded values when their segment is used        {V4}
-for the first time after a "1" entry in the Remap table. That means segments that are   {V4}
-not used have no multiplier.                                                            {V4}
+## `Remap`{V4}
 
+A `Remap` stores the Remap table of the Plane `p` of the Slice, `remap_table[ p ]`, which is the list of the Sample values that may occur in this Plane, and its count of elements `remap_count[ p ]`.{V4}
+
+Each of the `1 << bits_per_raw_sample` possible values is considered in increasing order of its coded representation and is either present ("1") or absent ("0") in the list.{V4}
+This presence information is coded with a dual run-length coder: `lu` keeps track of the current kind of run, starting with runs of "0" elements, and it switches each time a `remap_run` equal to 0 is read.{V4}
+With a multiplier of 1, and unless the end of the list is reached, a run of "0" elements is followed by one "1" element, and a run of "1" elements is followed by one "0" element.{V4}
+When multipliers are used (`mul_count` greater than 0), the length of a run of "0" elements is multiplied by the current multiplier, whereas the length of a run of "1" elements is a count of elements, and, if the current multiplier is greater than 1, a fine tuning value `remap_delta` is stored for each "1" element. `remap_delta` is read before the test of the end of the list, so the last one of a `Remap` may be for an element beyond `remap_end`, which is not stored.{V4}
+
+```c{V4}
+pseudocode                                                    | type{V4}
+--------------------------------------------------------------|-----{V4}
+Remap( p ) {                                                  |{V4}
+    mul_count                                                 | ur{V4}
+    for (k = 0; k < mul_count; k++) {                         |{V4}
+        mul_is_coded[ k ] = 0                                 |{V4}
+    }                                                         |{V4}
+    mul[ mul_count ] = 1                                      |{V4}
+    mul_is_coded[ mul_count ] = 1                             |{V4}
+    remap_count[ p ] = 0                                      |{V4}
+    lu = 0                                                    |{V4}
+    current_mul = 1                                           |{V4}
+    i = 0                                                     |{V4}
+    while (i <= remap_end) {                                  |{V4}
+        remap_run                                             | ur{V4}
+        if (lu == 0) {                                        |{V4}
+            i += remap_run * current_mul                      |{V4}
+            count = 1                                         |{V4}
+        } else {                                              |{V4}
+            count = remap_run                                 |{V4}
+        }                                                     |{V4}
+        while (count > 0) {                                   |{V4}
+            if (current_mul > 1) {                            |{V4}
+                remap_delta                                   | sr{V4}
+                i += current_mul - 1 + remap_delta            |{V4}
+            }                                                 |{V4}
+            if (i > remap_end) {                              |{V4}
+                break                                         |{V4}
+            }                                                 |{V4}
+            remap_table[ p ][ remap_count[ p ] ] = \          |{V4}
+                remap_value( i )                              |{V4}
+            remap_count[ p ]++                                |{V4}
+            i++                                               |{V4}
+            m = ( i * mul_count ) >> remap_bits               |{V4}
+            if (!mul_is_coded[ m ]) {                         |{V4}
+                mul[ m ]                                      | ur{V4}
+                mul_is_coded[ m ] = 1                         |{V4}
+            }                                                 |{V4}
+            current_mul = mul[ m ]                            |{V4}
+            count--                                           |{V4}
+        }                                                     |{V4}
+        if (lu == 1) {                                        |{V4}
+            i += current_mul                                  |{V4}
+        }                                                     |{V4}
+        if (remap_run == 0) {                                 |{V4}
+            lu = 1 - lu                                       |{V4}
+        }                                                     |{V4}
+    }                                                         |{V4}
+}                                                             |{V4}
+```{V4}
+
+`mul_count` has its own initial states, all set to 128.{V4}
+After `mul_count`, all the other range coded symbols of the `Remap` use the following sets of states, all initially set to 128: one set for `remap_run` when `lu` is 0, one set for `remap_run` when `lu` is 1, one set for `remap_delta` when `lu` is 0, one set for `remap_delta` when `lu` is 1, and one set for `mul`.{V4}
+These states are set to their initial values at the beginning of each `Remap`.{V4}
+
+`remap_end` is defined as the following:{V4}
+
+```{V4}
+( 1 << bits_per_raw_sample ) - 1{V4}
+```{V4}
+
+`remap_bits` is defined as the following:{V4}
+
+```{V4}
+max( 32, bits_per_raw_sample ){V4}
+```{V4}
+
+`remap_value( i )` is defined as the following:{V4}
+
+```{V4}
+remap_mode == 2 && i < ( 1 << ( bits_per_raw_sample - 1 ) ){V4}
+    ? ( 1 << ( bits_per_raw_sample - 1 ) ) - 1 - i{V4}
+    : i{V4}
+```{V4}
+
+Note: in `remap_mode` 2, floating point values with their sign bit equal to 0 have their other bits flipped. That arranges the values other than NaN in descending numerical order, with the positive and the negative zeros next to each other.{V4}
+
+`remap_count[ p ]` **MUST** be greater than 0, and it **MUST** be less than or equal to the count of Samples of the Plane `p` in the Slice.{V4}
+
+After the reconstruction of the Samples and the inverse of the pixel transformation, if any, each Sample of the Plane `p` of the Slice is an index in `remap_table[ p ]` and **MUST** be greater than or equal to 0 and less than `remap_count[ p ]`. The actual Sample value is `remap_table[ p ][ index ]`: with `colorspace_type` equal to 1, `remap_table[ 0 ]`, `remap_table[ 1 ]`, `remap_table[ 2 ]`, and `remap_table[ 3 ]` are used respectively for `g` (or `b` in the case of the exception described in (#rgb-exception)), `b` (or `g`), `r`, and transparency.{V4}
+
+With `coder_type` equal to 0, the switch from the range coder to Golomb Rice (see (#termination)) is after the `raw_lsb_count` values of the Slice, which follow the `Remap` tables (see (#slice-content)).{V4}
+
+### `mul_count`{V4}
+
+`mul_count` indicates the count of segments of the range of the values of `remap_bits` bits, each one having its own multiplier. The segment of the value `i` is `( i * mul_count ) >> remap_bits`, so the sizes of the segments differ by at most 1, and `i` equal to `1 << remap_bits`, after the last value of `remap_bits` bits, is in the segment `mul_count`, whose multiplier is 1.{V4}
+A `mul_count` of 0 indicates that a single multiplier of 1 is used.{V4}
+
+`mul_count` **MUST** be less than or equal to 4096.{V4}
+
+Note: the segment index `m` is computed on a 32-bit range for all the values of `bits_per_raw_sample` up to 32, and on a range of `bits_per_raw_sample` bits above.{V4}
+
+### `mul`{V4}
+
+`mul[ m ]` indicates the multiplier used in the segment `m`.{V4}
+It is stored only when a value of this segment is reached for the first time just after a "1" element, so the segments that are not used have no multiplier.{V4}
+
+`mul[ m ]` **MUST** be less than `1 << ( remap_bits - 2 )`.{V4}
+
+### `remap_run`{V4}
+
+`remap_run` indicates the length of the current run of "0" elements (if `lu` is 0), in units of the current multiplier, or of "1" elements (if `lu` is 1), in elements; a run of "1" elements ends before this length is reached if one of its elements is beyond `remap_end`.{V4}
+
+`remap_run` may be up to `( 1 << remap_bits ) - 1`. The values of the range coded symbols of the `Remap`, `remap_run * current_mul`, `i`, and `i * mul_count` are computed without truncation.{V4}
+
+### `remap_delta`{V4}
+
+`remap_delta` indicates the fine tuning of the position of a "1" element when the current multiplier is greater than 1.{V4}
+
+`remap_delta` **MUST** be greater than `-current_mul` and less than or equal to `floor( current_mul / 2 )`.{V4}
+
+## Raw LSB Block{V4}
+
+The Raw LSB Block contains the raw values of the Sample Differences, or of the Samples in the fully raw Planes (see (#raw-least-significant-bits)), with `plane_raw_bits[ p ]` bits for each Sample of each Plane `p` of the Slice, in the coding order of the Samples (see (#slice-content)), from the most significant bit to the least significant bit, followed by padding up to the next byte boundary.{V4}
+
+```c{V4}
+pseudocode                                                    | type{V4}
+--------------------------------------------------------------|-----{V4}
+RawLsbBlock( ) {                                              |{V4}
+    for (i = 0; i < raw_lsb_sample_count; i++) {              |{V4}
+        raw_value[ i ]                                        | u(n){V4}
+    }                                                         |{V4}
+    while (!byte_aligned()) {                                 |{V4}
+        raw_padding                                           | u(1){V4}
+    }                                                         |{V4}
+}                                                             |{V4}
+```{V4}
+
+`raw_lsb_sample_count` is the count of Samples of the Slice with `plane_raw_bits[ p ]` greater than 0, and `n` is `plane_raw_bits[ p ]` of the Plane `p` of each Sample.{V4}
+
+`raw_padding` **MUST** be 0.{V4}
+
+The Raw LSB Block ends where the `Slice Footer` starts (see (#slice-footer)). As its size is known from the `Slice Header` and the `Slice Content` syntax elements before the first `Line`, the decoder computes the position of its start from the position of the `Slice Footer` and reads it in parallel to the coded Sample Differences. In range-coded Slices, the range coder is terminated before the Raw LSB Block (see (#termination)): the byte read by the range decoder beyond the end of the range coded bytestream is the first byte of the Raw LSB Block, or of the `Slice Footer` if the Raw LSB Block is empty, and it is read again as such.{V4}
 
 ## Slice Footer
 
