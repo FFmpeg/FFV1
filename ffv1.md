@@ -1617,7 +1617,7 @@ Inferred to be 0 if not present.{V4}
 | 0     | Range Coding or Golomb Rice  |{V4}
 | 1     | raw PCM                      |{V4}
 | Other | reserved for future use      |{V4}
-Table: The definitions for `slice_coding_mode` values. {#tableSliceCodingMode}
+Table: The definitions for `slice_coding_mode` values. {#tableSliceCodingMode}{V4}
 
 ### `slice_rct_by_coef`{V4}
 
