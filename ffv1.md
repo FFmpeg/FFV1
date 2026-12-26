@@ -779,7 +779,7 @@ Figure: Alternative state transition table for Range coding. {#figureAltStateTra
 
 ### Golomb Rice Mode
 
-The end of the bitstream of the Frame is padded with zeroes until the bitstream contains a multiple of eight bits.
+The end of the `Slice Content` of each Slice is padded with zeroes until the bitstream is byte aligned (see `padding` in (#slice)).
 
 #### Signed Golomb Rice Codes
 
