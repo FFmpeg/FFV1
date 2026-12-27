@@ -334,6 +334,8 @@ For each Plane of each Slice, a Quantization Table Set is selected from an index
 - For Cb and Cr Planes, `quant_table_set_index[ 1 ]` index is used.
 - For extra Plane, `quant_table_set_index[ (version <= 3 || chroma_planes) ? 2 : 1 ]` index is used.
 
+Within a Slice, the Cb and Cr Planes share one set of adaptive context states for coding Sample Differences with the Range coder (see (#initial-values-for-the-context-model)) or the Golomb Rice coder (see (#initial-values-for-the-vlc-context-state)). Switching between these Planes does not reset the states. An update in either Plane is retained until that state is updated again or reset. The Y Plane and the extra Plane, if present, each have their own set, even when they use the same Quantization Table Set.
+
 Background: in the first implementations of the FFV1 bitstream, the index for Cb and Cr Planes was stored even if it was not used (`chroma_planes` set to 0), this index is kept for `version <= 3` in order to keep compatibility with FFV1 bitstreams in the wild.
 
 ## Remapping {V4}
