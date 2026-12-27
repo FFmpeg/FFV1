@@ -829,20 +829,22 @@ ESC is an ESCape symbol to indicate that the symbol to be stored is too large fo
 |ESC           | the value - 11, in MSB first order                      |
 Table: Description of the coding of the suffix of signed Golomb Rice codes.{#tableSignedGolombRiceCodesSuffix}
 
+In this section, the value is the unsigned integer returned by `get_ur_golomb( k )`, before its conversion to a signed integer by `get_sr_golomb( k )`.
+
 ESC **MUST NOT** be used if the value can be coded as non-ESC.
 
 ##### Examples
 
-[@tableGolombExamples] shows practical examples of how signed Golomb Rice codes are decoded based on the series of bits extracted from the bitstream as described by the method above:
+[@tableGolombExamples] shows practical examples of how signed Golomb Rice codes are decoded based on the series of bits extracted from the bitstream as described by the method above; the ESC example uses an 8-bit suffix (`bits` is 8):
 
 | k   | bits                      | value |
 |:---:|:--------------------------|------:|
 | 0   | ``1``                     | 0     |
-| 0   | ``001``                   | 2     |
+| 0   | ``001``                   | 1     |
 | 2   | ``1 00``                  | 0     |
-| 2   | ``1 10``                  | 2     |
-| 2   | ``01 01``                 | 5     |
-| any | ``000000000000 10000000`` | 139   |
+| 2   | ``1 10``                  | 1     |
+| 2   | ``01 01``                 | -3    |
+| 0...3 | ``000000000000 10000000`` | -70   |
 Table: Examples of decoded, signed Golomb Rice codes. {#tableGolombExamples}
 
 #### Run Mode
