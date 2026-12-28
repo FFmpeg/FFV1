@@ -1602,7 +1602,9 @@ If `sar_num` is 0, decoders **SHOULD** ignore the encoded value and consider tha
 
 ### `reset_contexts`{V4}
 
-`reset_contexts` indicates if Slice contexts **MUST** be reset.{V4}
+When `keyframe` is 1 or `reset_contexts` is 1, the decoder **MUST** reset the Slice's adaptive context states for Sample Differences before decoding the first Sample of the Slice, even if the Slice has no coded Sample Difference.{V4}
+{V4}
+For Range coding, the states are reset to the initial states selected by the current `Slice Header` (see (#quant-table-set-index), (#states-coded), and (#initial-state-delta)). For Golomb Rice coding, they are reset to the values in (#initial-values-for-the-vlc-context-state).{V4}
 {V4}
 Inferred to be 0 if not present.{V4}
 
