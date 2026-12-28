@@ -1557,7 +1557,7 @@ Inferred to be 1 if not present.
 
 ### `quant_table_set_index`
 
-`quant_table_set_index` indicates the Quantization Table Set index to select the Quantization Table Set and the initial states for the `Slice Content`.
+`quant_table_set_index` selects the Quantization Table Set for the `Slice Content`. For Range coding of Sample Differences, the selected set also supplies the initial context states (see (#states-coded)).
 
 Inferred to be 0 if not present.
 
