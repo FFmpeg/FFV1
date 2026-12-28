@@ -6,6 +6,8 @@ VERSION-v4 := 23
 STATUS-v4 := draft-
 OUTPUT-v4 := $(STATUS-v4)ietf-cellar-ffv1-v4-$(VERSION-v4)
 
+build_makefile := $(lastword $(MAKEFILE_LIST))
+
 $(info RFC rendering has been tested with mmark version 2.2.8, xml2rfc 2.32.0, xmlstarlet 1.6.1, pandoc 1.19.2.1, pdfcrop v1.38, and pdf2svg 0.2.3, please ensure these are installed and recent enough.)
 
 all: $(OUTPUT).html $(OUTPUT).txt $(OUTPUT).xml $(OUTPUT-v4).html $(OUTPUT-v4).txt $(OUTPUT-v4).xml
@@ -16,11 +18,16 @@ $(OUTPUT).md: ffv1.md
 $(OUTPUT-v4).md: ffv1.md 
 	cat rfc_frontmatter.md "$<" rfc_backmatter.md | grep -v "^AART:" | grep -v "^SVGC" | grep -v "{V3}" | sed "s|^AART:||g;s|{V4}||g;s|SVGI:||g;s|@BUILD_DATE@|$(shell date +'%F')|" > $(OUTPUT-v4).md
 
-%.xml: %.md mmark.version-ok xmlstarlet.version-ok pdfcrop.version-ok
+$(OUTPUT).md $(OUTPUT-v4).md: rfc_frontmatter.md rfc_backmatter.md $(build_makefile)
+
+%.xml: %.md mmark.version-ok xmlstarlet.version-ok pdfcrop.version-ok $(build_makefile) makesvg svg2src
 	bash makesvg
 	mmark "$<" | sed 's|<date year="undated"></date>|<date>undated</date>|g' > "$@"
 	xmlstarlet edit --inplace --insert "/rfc" --type attr -name sortRefs -v "true" "$@"
 	bash svg2src "$@"
+
+# not only in the pattern rule: make ignores a pattern rule without any error if one of its prerequisites is missing
+$(OUTPUT).xml $(OUTPUT-v4).xml: makesvg svg2src
 
 %.html: %.xml xml2rfc.version-ok
 	xml2rfc --html --v3 "$<" -o "$@"
