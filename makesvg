@@ -1,9 +1,16 @@
 #!/bin/bash
-grep "^SVGC" ffv1.md | cut -d : -f2- | while read svg_construct ; do
-    filename="$(echo "$svg_construct" | cut -d = -f1)"
-    if [[ ! -f "${filename}" ]] ; then
-        formula="$(echo "$svg_construct" | cut -d = -f2-)"
+# a figure is generated if it is missing, if its formula (kept in a .formula file) has changed, or if it is not newer than this script
+# if a conversion fails, the previous figure is kept and the script returns an error
+set -eo pipefail
+# the parentheses are needed: without them, Bash does not run the EXIT trap at the end of a pipe
+sed -n 's/^SVGC://p' ffv1.md | (
+# the test after "read" is for a last line without a newline
+while read svg_construct || [[ -n "${svg_construct}" ]] ; do
+    filename="${svg_construct%%=*}"
+    formula="${svg_construct#*=}"
+    if [[ ! -f "${filename}" || ! -s "${filename}" || ! -f "${filename}.formula" || ! "${0}" -ot "${filename}" ]] || ! printf '%s\n' "${formula}" | cmp -s - "${filename}.formula" ; then
         root="$(basename "$filename")"
+        trap 'rm -f "${root}.md" "${root}.pdf" "${root}_cropped.pdf" "${filename}.tmp" "${filename}.new"' EXIT
         echo "\pagenumbering{gobble}" > "${root}.md"
         printf "$formula" >> "${root}.md"
         pandoc -V fontsize=12pt -o "${root}.pdf" "${root}.md"
@@ -13,7 +20,19 @@ grep "^SVGC" ffv1.md | cut -d : -f2- | while read svg_construct ; do
           --delete "//svg:g/@style" \
           --delete "//svg:path/@style" \
           --rename "//svg:symbol" -v "g" \
-          --delete "//svg:g/@overflow" | sed "s|glyph|${filename}-glyph|g;s|surface|${filename}-surface|g" > "${filename}"
-        rm "${root}.md" "${root}.pdf" "${root}_cropped.pdf" "${filename}.tmp"
+          --delete "//svg:g/@overflow" | sed "s|glyph|${filename}-glyph|g;s|surface|${filename}-surface|g" > "${filename}.new"
+        test -s "${filename}.new"
+        if [[ -d "${filename}" ]] ; then
+            printf 'makesvg: cannot replace directory %s\n' "${filename}" >&2
+            exit 1
+        fi
+        printf '%s\n' "${formula}" > "${filename}.tmp"
+        # the formula file is removed first: a figure is never beside the formula of another one, even if the next commands fail
+        rm -f "${filename}.formula"
+        mv -f "${filename}.new" "${filename}"
+        mv -f "${filename}.tmp" "${filename}.formula"
+        rm "${root}.md" "${root}.pdf" "${root}_cropped.pdf"
+        trap - EXIT
     fi
 done
+)
