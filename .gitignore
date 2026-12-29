@@ -1,6 +1,8 @@
 *.html
 *.pdf
 *.svg
+*.svg.formula
+svg.done
 draft-ietf-cellar-ffv1*
 merged*.md
 metadata.min.js
