@@ -680,6 +680,9 @@ Figure: A pseudocode description of the contexts of Range nonbinary values. {#fi
 
 When the `keyframe` value (see (#frame)) value is 1, all range coder state variables are set to their initial state.
 
+See (#frame) for the states used when `keyframe` is 0.{V3}
+For a Slice in a non-keyframe, see (#frame) for state retention and (#reset-contexts) for resets.{V4}
+
 #### State Transition Table
 
 In this model, a state transition table is used, indicating to which state the decoder will move to, based on the current state and the value extracted from [@figureGetRacPseudoCode].
@@ -969,6 +972,9 @@ When `keyframe` (see (#frame)) value is 1, all VLC coder state variables are set
     bias      = 0;
     count     = 1;
 ```
+
+See (#frame) for the states used when `keyframe` is 0.{V3}
+For a Slice in a non-keyframe, see (#frame) for state retention and (#reset-contexts) for resets.{V4}
 
 # Bitstream
 
@@ -1418,6 +1424,15 @@ Frame( NumBytes ) {                                           |
     }                                                         |
 }                                                             |
 ```
+
+When `keyframe` is 0, the decoder **MUST** retain the adaptive context states for Sample Differences from the Slice of the previous Frame which has the same values of `slice_x`, `slice_y`, `slice_width`, and `slice_height`.{V3}
+When both `keyframe` and `reset_contexts` are 0, the decoder **MUST** retain the adaptive context states for Sample Differences from the Slice of the previous Frame which has the same values of `slice_x`, `slice_y`, `slice_width`, and `slice_height`.{V4}
+
+There is one set of these states for each index `i` of `quant_table_set_index[ i ]`, even if several indexes select the same Quantization Table Set.
+
+When retaining states, let `n` be the context count of the Quantization Table Set selected by index `i` in the matching Slice of the previous Frame. For each context index `j` in the set selected by index `i` in the current Slice, the decoder **MUST** use the final states for the same `i` and `j` from the matching Slice if `j < n`, even if the selected Quantization Table Set changes. Otherwise, the decoder **MUST** use the initial states for context `j` of the current Slice.
+
+For these additional contexts, the initial states are those selected by the current `Slice Header` for Range coding (see (#quant-table-set-index), (#states-coded), and (#initial-state-delta)) and the values in (#initial-values-for-the-vlc-context-state) for Golomb Rice coding.
 
 The following is an architecture overview of Slices in a Frame:
 
