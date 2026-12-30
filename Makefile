@@ -8,6 +8,11 @@ OUTPUT-v4 := $(STATUS-v4)ietf-cellar-ffv1-v4-$(VERSION-v4)
 
 $(info RFC rendering has been tested with mmark version 2.2.8, xml2rfc 2.32.0, xmlstarlet 1.6.1, pandoc 1.19.2.1, pdfcrop v1.38, and pdf2svg 0.2.3, please ensure these are installed and recent enough.)
 
+# a recipe also fails if a command inside a pipe fails; not in .SHELLFLAGS, which GNU Make 3.81 ignores
+SHELL := bash -o pipefail
+# on failure, make deletes the target if its modification time has changed
+.DELETE_ON_ERROR:
+
 all: $(OUTPUT).html $(OUTPUT).txt $(OUTPUT).xml $(OUTPUT-v4).html $(OUTPUT-v4).txt $(OUTPUT-v4).xml
 
 $(OUTPUT).md: ffv1.md 
