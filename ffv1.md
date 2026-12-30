@@ -1278,7 +1278,7 @@ Table: The definitions for `states_coded` values. {#tableStatesCoded}
 
 ### `initial_state_delta`
 
-`initial_state_delta[ i ][ j ][ k ]` indicates the initial range coder state, and it is encoded using `k` as context index for the range coder and the following pseudocode:
+The following pseudocode reconstructs the initial range coder state `initial_states[ i ][ j ][ k ]` from `initial_state_delta[ i ][ j ][ k ]`. Each `k` selects a separate array of `CONTEXT_SIZE` range coder states for coding signed deltas. All entries are initialized to 128 once per Configuration Record. For each `k`, the updated states carry over across contexts and Quantization Table Sets.
 
 SVGI:!---
 SVGI:![svg](initialstatedelta1.svg "initial state delta 1")
@@ -1290,8 +1290,8 @@ Figure: Predictor value for the coding of `initial_state_delta[ i ][ j ][ k ]`. 
 SVGI:!---
 SVGI:![svg](initialstatedelta2.svg "initial state delta 2")
 SVGI:!---
-SVGC:initialstatedelta2.svg=initial\_state[ i ][ j ][ k ] = ( pred + initial\_state\_delta[ i ][ j ][ k ] ) & 255
-AART:initial_state[ i ][ j ][ k ] =
+SVGC:initialstatedelta2.svg=initial\_states[ i ][ j ][ k ] = ( pred + initial\_state\_delta[ i ][ j ][ k ] ) & 255
+AART:initial_states[ i ][ j ][ k ] =
 AART:       ( pred + initial_state_delta[ i ][ j ][ k ] ) & 255
 Figure: Description of the coding of `initial_state_delta[ i ][ j ][ k ]`. {#figureInitialStateDelta}
 
