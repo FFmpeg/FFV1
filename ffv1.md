@@ -1059,6 +1059,8 @@ The `Parameters` section contains significant characteristics about the decoding
 
 `Parameters` has its own initial states, all set to 128.
 
+The range-coded fields in `Parameters`, including the Quantization Table Sets and `initial_state_delta`, use the default state transition table even when `coder_type` is 2. The custom state transition table applies only to the Slices, including the `Slice Header`.
+
 ```c
 pseudocode                                                    | type
 --------------------------------------------------------------|-----
