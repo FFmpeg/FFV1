@@ -985,6 +985,8 @@ Within the following subsections, pseudocode as described in (#pseudocode), is u
 | sd   | Sample difference symbol that is coded with the method described in (#coding-of-the-sample-difference)   |
 Table: Definition of pseudocode symbols for this document. {#tablePseudoCodeSymbols}
 
+Unless indicated otherwise, the `br`, `ur`, and `sr` symbols of a bitstream component, for example `Parameters` or `Slice Header`, share one set of states. This set is initialized each time the component starts, and each coded bit updates the state which is used to code it, as described in (#range-binary-values). A `br` symbol uses the first state of the set, which is `state + 0` in [@figureRangeNonBinaryValueExample]. The `ur` and `sr` symbols use the states indicated in this figure.
+
 The following **MUST** be provided by external means during the initialization of the decoder:
 
 `frame_pixel_width` is defined as Frame width in pixels.
@@ -1403,7 +1405,7 @@ A `Frame` is an encoded representation of a complete static image. The whole `Fr
 
 A `Frame` consists of the `keyframe` field, `Parameters` (if `version <= 1`), and a sequence of independent Slices. The pseudocode below describes the contents of a `Frame`.
 
-The `keyframe` field has its own initial state, set to 128.
+The `keyframe` field has its own state, set to 128 at the start of each Frame.
 
 ```c
 pseudocode                                                    | type
