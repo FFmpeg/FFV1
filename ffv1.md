@@ -1405,6 +1405,8 @@ A `Frame` consists of the `keyframe` field, `Parameters` (if `version <= 1`), an
 
 The `keyframe` field has its own initial state, set to 128.
 
+Until it receives a Frame with a `keyframe` value of 1, a decoder **MUST** skip each Frame with a `keyframe` value of 0 without decoding it, even if `reset_contexts` is 1 in all its Slices. The decoder **MAY** report skipped Frames but **MUST** begin decoding at the first keyframe it receives. The same rules apply when decoding restarts at another Frame, for example after a seek, regardless of the keyframes received before.{V4}
+{V4}
 ```c
 pseudocode                                                    | type
 --------------------------------------------------------------|-----
