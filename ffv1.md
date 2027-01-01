@@ -699,6 +699,8 @@ SVGC:statetransitiontable2.svg=$$zero\\_state_{i}=256-one\\_state_{256-i}$$
 AART:zero_state_(i) = 256 - one_state_(256-i)
 Figure: Description of the coding of the state transition table for a `get_rac` readout value of 1. {#figureStateTransitionTable1}
 
+The formula of `zero_state` applies to each `i` from 1 to 255, and a result of 256 is replaced with 0. For `i` equal to 0, `zero_state` is 0.
+
 #### default\_state\_transition
 
 By default, the following state transition table is used:
