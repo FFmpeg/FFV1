@@ -1336,7 +1336,7 @@ Floating point samples use the representation of IEEE754                    {V4}
 
 ## Configuration Record
 
-In the case of a FFV1 bitstream with `version >= 3`, a `Configuration Record` is stored in the underlying container as described in (#mapping-ffv1-into-containers). It contains the `Parameters` used for all instances of Frame. The size of the `Configuration Record`, `NumBytes`, is supplied by the underlying container.
+In the case of a FFV1 bitstream with `version >= 3`, a `Configuration Record` is stored in the underlying container as described in (#mapping-ffv1-into-containers). It contains the `Parameters` used for all instances of Frame. The size of the `Configuration Record`, `NumBytes`, is supplied by the underlying container. The termination of its range-coded bytestream is described in (#termination).
 
 ```c
 pseudocode                                                 | type
@@ -1480,6 +1480,10 @@ Slice( ) {                                                    |
     }                                                         |
 }                                                             |
 ```
+
+The first `Slice` of a Frame continues the range-coded bytestream which starts with the `keyframe` field. Each other `Slice` starts a new range-coded bytestream, so the range coder is initialized again.
+
+When `version >= 3`, the range-coded bytestream of a `Slice` is terminated before the first Line if the Lines are coded in Golomb Rice Mode, or after the last Line otherwise. This termination is not shown in the pseudocode and is described in (#termination).
 
 `padding` specifies a bit without any significance and used only for byte alignment.
 `padding` **MUST** be 0.
