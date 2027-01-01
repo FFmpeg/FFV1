@@ -18,6 +18,27 @@ This document assumes familiarity with mathematical and coding concepts such as 
 
 This specification describes the valid bitstream and how to decode it.  Nonconformant bitstreams and the nonconformant handling of bitstreams are outside this specification.  A decoder can perform any action that it deems appropriate for an invalid bitstream: reject the bitstream, attempt to perform error concealment, or re-download or use a redundant copy of the invalid part.
 
+## Overview of the Decoding Process
+
+This section is informative.
+
+This document first specifies how a Sample is coded (see (#sample-coding)), and then the structure of the bitstream (see (#bitstream)). A decoder uses them in the following order:
+
+1. Get from the container the width and the height of the Frames, the `Configuration Record` when required, and the Frames one by one with their size in bytes (see (#bitstream)).
+1. Read the `Parameters`, for example the coder type, the color space, the bit depth, the count of Slices, and the Quantization Table Sets (see (#parameters)). They are in the `Configuration Record` if `version >= 3` (see (#configuration-record)), and in each keyframe otherwise.{V3}
+1. Read the `Parameters` in the `Configuration Record` (see (#configuration-record)), for example the coder type, the color space, the bit depth, the count of Slices, and the Quantization Table Sets (see (#parameters)).{V4}
+1. Read the `keyframe` field at the start of each Frame (see (#frame)). It indicates whether the contexts start from their initial states or continue from their states at the end of the previous Frame. A Sample is never predicted from another Frame.
+1. Find the Slices of the Frame. If `version >= 3`, the size of each Slice is in its `Slice Footer` (see (#slice-footer)), so a decoder can find all Slices from the end of the Frame, and decode them in parallel. Otherwise, the Frame has only one Slice.{V3}
+1. Find the Slices of the Frame. The size of each Slice is in its `Slice Footer` (see (#slice-footer)), so a decoder can find all Slices from the end of the Frame, and decode them in parallel.{V4}
+1. If `version >= 3`, read the `Slice Header`: the position and the dimensions of the Slice, and the Quantization Table Sets it uses (see (#slice-header)).{V3}
+1. Read the `Slice Header`: the position and the dimensions of the Slice, the Quantization Table Sets it uses, whether its contexts are reset, and its coding options (see (#slice-header)).{V4}
+1. Read the `Remap` tables of the Slice, if any (see (#remap)).{V4}
+1. Decode the Samples of the Slice, Line by Line (see (#slice-content)), in an order which depends on the color space (see (#color-spaces)). For each Sample, select a context from the neighboring Samples (see (#context)), decode the Sample Difference with this context (see (#coding-of-the-sample-difference)), and add to it the value predicted from the neighboring Samples (see (#median-predictor)).
+1. If the color space is RGB, convert the decoded Planes to Green, Blue, and Red (see (#rgb)).
+1. If the Slice has `Remap` tables, convert the Samples to their original values (see (#remapping)).{V4}
+
+The `Parameters`, the `keyframe` field, and the `Slice Header` are always coded with the range coder (see (#range-coding-mode)). The Sample Differences are coded with the range coder or with Golomb Rice codes, depending on `coder_type` (see (#coder-type)).
+
 # Notation and Conventions
 
 The key words "**MUST**", "**MUST NOT**", "**REQUIRED**", "**SHALL**", "**SHALL NOT**", "**SHOULD**", "**SHOULD NOT**", "**RECOMMENDED**", "**NOT RECOMMENDED**", "**MAY**", and "**OPTIONAL**" in this document are to be interpreted as described in BCP 14 [@!RFC2119] [@!RFC8174] when, and only when, they appear in all capitals, as shown here.
