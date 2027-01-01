@@ -690,14 +690,14 @@ SVGI:!---
 SVGC:statetransitiontable1.svg=$$one\\_state_{i}=default\\_state\\_transition_{i}+state\\_transition\\_delta_{i}$$
 AART:one_state_(i) =
 AART:       default_state_transition_(i) + state_transition_delta_(i)
-Figure: Description of the coding of the state transition table for a `get_rac` readout value of 0. {#figureStateTransitionTable0}
+Figure: Description of the coding of the state transition table for a `get_rac` readout value of 1. {#figureStateTransitionTable1}
 
 SVGI:!---
 SVGI:![svg](statetransitiontable2.svg "state transition table 2")
 SVGI:!---
 SVGC:statetransitiontable2.svg=$$zero\\_state_{i}=256-one\\_state_{256-i}$$
 AART:zero_state_(i) = 256 - one_state_(256-i)
-Figure: Description of the coding of the state transition table for a `get_rac` readout value of 1. {#figureStateTransitionTable1}
+Figure: Description of the coding of the state transition table for a `get_rac` readout value of 0. {#figureStateTransitionTable0}
 
 #### default\_state\_transition
 
