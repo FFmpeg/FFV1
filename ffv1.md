@@ -473,10 +473,12 @@ Early experimental versions of FFV1 used the Context-Adaptive Binary Arithmetic 
 
 To encode binary digits efficiently, a range coder is used. A range coder encodes a series of binary symbols by using a probability estimation within each context. The sizes of each of the two subranges are proportional to their estimated probability. The Quantization Table is used to choose the context used from the surrounding image sample values for the case of coding the Sample Differences. The coding of integers is done by coding multiple binary values. The range decoder will read bytes until it can determine into which subrange the input falls to return the next binary symbol.
 
+In this section, each context has one state, an integer from 0 to 255: this state divided by 256 is the estimated probability that the next binary value coded with this context is 1. An integer is coded with a group of `CONTEXT_SIZE` states (see (#range-non-binary-values)). The Range, the Low, and the position in the bytestream are variables of the range coder and are not states.
+
 To describe Range coding for FFV1, the following values are used:
 
 C~i~
-: the i-th context.
+: the context used for the i-th symbol.
 
 B~i~
 : the i-th byte of the bytestream.
@@ -499,13 +501,16 @@ t~i~
 b~i~
 : the i-th range-coded binary value.
 
-S~0,\ i~
-: the i-th initial state.
+S~0,k~
+: the initial state of the k-th context.
+
+S~i,k~
+: the state of the k-th context at the i-th symbol.
 
 j~n~
 : the length of the bytestream encoding n binary symbols.
 
-The following range coder state variables are initialized to the following values. The Range is initialized to a value of 65,280 (expressed in base 16 as 0xFF00) as depicted in [@figureInitializeRange]. The Low is initialized according to the value of the first two bytes as depicted in [@figureInitializeLow]. j~i~ tracks the length of the bytestream encoding while incrementing from an initial value of j~0~ to a final value of j~n~. j~0~ is initialized to 2 as depicted in [@figureInitializeLength].
+The variables of the range coder are initialized to the following values. The Range is initialized to a value of 65,280 (expressed in base 16 as 0xFF00) as depicted in [@figureInitializeRange]. The Low is initialized according to the value of the first two bytes as depicted in [@figureInitializeLow]. j~i~ tracks the length of the bytestream encoding while incrementing from an initial value of j~0~ to a final value of j~n~. j~0~ is initialized to 2 as depicted in [@figureInitializeLength].
 
 SVGI:!---
 SVGI:![svg](rangebinaryvalues5.svg "range binary values 5")
@@ -678,7 +683,7 @@ Figure: A pseudocode description of the contexts of Range nonbinary values. {#fi
 
 #### Initial Values for the Context Model
 
-When the `keyframe` value (see (#frame)) value is 1, all range coder state variables are set to their initial state.
+When the `keyframe` value (see (#frame)) is 1, the states of all contexts are set to their initial states.
 
 #### State Transition Table
 
