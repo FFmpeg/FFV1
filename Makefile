@@ -31,14 +31,27 @@ $(OUTPUT-v4).md: ffv1.md
 clean:
 	rm -f ffv1.pdf ffv1-v4.pdf ffv1.html ffv1-v4.html draft-ietf-cellar-ffv1-* merged_* mmark.version-ok xml2rfc.version-ok xmlstarlet.version-ok pdfcrop.version-ok
 
+define check-version
+version=$$($(1) --version) || { \
+    printf '$(1) --version failed (exit %s)\n' "$$?" >&2; exit 1; \
+}; \
+version=$$(printf '%s\n' "$$version" | sed '$(4)s/\.\([0-9][0-9]\)/\1/g;s/\./0/g') || { \
+    printf '$(1) version filter failed (exit %s)\n' "$$?" >&2; exit 1; \
+}; \
+test "$${version}0" -ge $(3) || { \
+    echo $(1) version $(2) or later is required; exit 1; \
+}; \
+touch "$@"
+endef
+
 mmark.version-ok:
-	test ` mmark --version | sed 's/\.\([0-9][0-9]\)/\1/g;s/\./0/g' `0 -ge 202080 && touch mmark.version-ok || (echo mmark version 2.2.8 or later is required && exit 1)
+	$(call check-version,mmark,2.2.8,202080,)
 
 xml2rfc.version-ok:
-	test ` xml2rfc --version | sed 's/.* //g;s/\.\([0-9][0-9]\)/\1/g;s/\./0/g' `0 -ge 232000 && touch xml2rfc.version-ok || (echo xml2rfc version 2.32.0 or later is required && exit 1)
+	$(call check-version,xml2rfc,2.32.0,232000,s/.* //g;)
 
 xmlstarlet.version-ok:
-	test ` xmlstarlet --version | head -1 | sed 's/\.\([0-9][0-9]\)/\1/g;s/\./0/g' `0 -ge 106010 && touch xmlstarlet.version-ok || (echo xmlstarlet version 1.6.1 or later is required && exit 1)
+	$(call check-version,xmlstarlet,1.6.1,106010,1!d;)
 
 pdfcrop.version-ok:
-	test ` pdfcrop --version | sed 's/.* v//;s/\.\([0-9][0-9]\)/\1/g;s/\./0/g' `0 -ge 1380 && touch pdfcrop.version-ok || (echo pdfcrop version 1.38 or later is required && exit 1)
+	$(call check-version,pdfcrop,1.38,1380,s/.* v//;)
